@@ -24,10 +24,11 @@ async function read(path) {
 async function main() {
   const {values, positionals} = parseArgs({allowPositionals: true, options: {
     cpu: {type: 'string', default: 'i8085'}, steps: {type: 'string', default: '100'},
+    phase: {type: 'boolean'}, disconnect: {type: 'boolean'}, solver: {type: 'string'}, hold: {type: 'string'},
     listing: {type: 'string'}, input: {type: 'string', multiple: true}, hex: {type: 'string'}, help: {type: 'boolean'}
   }})
   if (values.help) {
-    console.log('crispemu lab [--cpu ID] [--steps 1-10000] [--input VALUE]... [--listing FILE | --hex "bytes" | binary]\n' + Object.keys(profiles).join(' '))
+    console.log('crispemu lab [--cpu ID] [--steps 1-10000] [--input VALUE]... [--solver compiled|reference] [--phase] [--disconnect] [--hold TICKS] [--listing FILE | --hex "bytes" | binary]\n' + Object.keys(profiles).join(' '))
     return
   }
   const id = values.cpu.toLowerCase()
@@ -36,7 +37,9 @@ async function main() {
   const bytes = values.listing !== undefined ?
     new TextDecoder('utf-8', {fatal: true}).decode(await read(values.listing)) :
     positionals.length ? await read(positionals[0]) : parseBytes(values.hex ?? profiles[id][1])
-  const worker = new Worker(new URL(import.meta.url), {workerData: {id, bytes, inputs: values.input || [], limit: Number(values.steps)}})
+  const {phase, disconnect, solver, hold} = values
+  const options = {phase, disconnect, solver, hold: hold == null ? undefined : Number(hold)}
+  const worker = new Worker(new URL(import.meta.url), {workerData: {id, bytes, options, inputs: values.input || [], limit: Number(values.steps)}})
   const timeout = setTimeout(() => {
     worker.terminate()
     console.error('Instruction deadline exceeded')
@@ -51,7 +54,11 @@ async function main() {
 }
 
 if (parentPort) {
-  const session = await createLab(workerData.id, workerData.bytes)
+  const session = await createLab(workerData.id, workerData.bytes, workerData.options)
+  if (workerData.id === 'm6809' && workerData.inputs.length) {
+    if (workerData.inputs.length > 1) throw Error('Supply one ACIA input byte')
+    session.input(workerData.inputs.shift())
+  }
   let state = session.run(workerData.limit)
   for (const value of workerData.inputs) {
     if (state.steps >= workerData.limit) throw Error('Step limit reached before input')

@@ -22,3 +22,12 @@ include MIT headers and use LICENSE-MIT. The three 6507 SBC modules
 default. Only r6507.js has a changed import path to reuse the existing
 cpu-cores/src/w65c02.js module. CP1 profile metadata identifies ROMs.
 No monitor firmware is bundled with the CP1 profile.
+
+The board directory contains the browser dependency graph of the MC6809
+trainer and the experimental Harris 80C286 and 80386DX memory boards from
+the same cw-board revision 480fa501 above. bus-chips.js, m6821.js and
+m6809-trainer.js are MIT (LICENSE-MIT). The other files use the supplier's
+MPL-2.0 default. Imports of matching modules already in pc-emulator/src
+are redirected there. tools/board-sources.py checks the full projection
+against that commit. The functional 286 and 386 profiles use the existing
+pc-emulator package directly.

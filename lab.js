@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
+import {boards, createBoard, isWired} from './boards.js'
 import {trainers, listings, createTrainer} from './trainers.js'
 const parts = {stc12c5a60s2: 0, stc15f2k60s2: 1, stc89c52: 2, stc89c52rc: 2, stc15w408as: 3, stc12c5a16s2: 4}
 // A taken branch synchronizes the 8088 prefetch timing estimator.
 const x86 = 'EB 00 B0 80 E6 03 B0 2A E6 00 F4'
 const mcs = '74 2A F5 90 80 FE'
 export const profiles = {
-  ...trainers,
+  ...boards, ...trainers,
   i8085: ['Intel 8085', '3E 2A D3 01 76', 'Write 42 to port 1 through the address latch, then halt.'],
   cdp1802: ['RCA CDP1802', '7B 61 2A 7A 00', 'Raise Q, send 42 to port 1, lower Q and wait.'],
   i8086: ['Intel 8086', x86, 'Configure the 8255 and write 42 to port A.'],
@@ -67,7 +68,9 @@ async function make8051(id, bytes, emit) {
   }
 }
 
-async function machine(id, bytes, emit) {
+async function machine(id, bytes, emit, options) {
+  if (!isWired(id) && (options.phase || options.disconnect || options.solver != null || options.hold != null)) throw Error('Choose a wired x86 processor')
+  if (Object.hasOwn(boards, id)) return createBoard(id, bytes, emit, options)
   if (Object.hasOwn(trainers, id)) return createTrainer(id, bytes, emit)
   const port = (n, value) => emit('OUT ' + n, value)
   if (id === 'i8085') {
@@ -134,7 +137,7 @@ async function machine(id, bytes, emit) {
   return make8051(id, bytes, emit)
 }
 
-export async function createLab(id, bytes) {
+export async function createLab(id, bytes, options = {}) {
   if (!Object.hasOwn(profiles, id)) throw Error('Unknown processor')
   const listing = typeof bytes === 'string'
   if (listing && (!Object.hasOwn(listings, id) || !bytes.trim() || bytes.length > 65536))
@@ -146,12 +149,12 @@ export async function createLab(id, bytes) {
   const cpu = await machine(id, original, (port, value) => {
     if (events.length === 64) events.shift()
     events.push({step: steps + 1, port, value})
-  })
+  }, options)
   const snapshot = () => ({id, steps, reason, fault, ...cpu.read(), events: structuredClone(events)})
   return {
     snapshot,
     input(value) {
-      if (!cpu.input || reason !== 'waiting') throw Error('No input requested')
+      if (!cpu.input || (id === 'm6809' ? !['ready', 'limit'].includes(reason) : reason !== 'waiting')) throw Error('No input requested')
       cpu.input(String(value).trim())
       reason = 'ready'
     },

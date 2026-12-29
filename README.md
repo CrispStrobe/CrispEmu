@@ -2,13 +2,13 @@
 
 [Run the demo](https://crispstrobe.github.io/CrispEmu/) · [Processor lab](https://crispstrobe.github.io/CrispEmu/lab.html) · [Instruction debugger](https://crispstrobe.github.io/CrispEmu/trace.html) · [CPU ROM runner](https://crispstrobe.github.io/CrispEmu/cpu-cores/demo/) · [386 PC](https://crispstrobe.github.io/CrispEmu/pc-emulator/player/)
 
-Compare a program on **W65C02, NMOS 6502 and Z80**, inspect the instructions that changed a byte, or boot a **functional 80386 AT**. The processor lab adds 8085, CDP1802, 8086, 8088, RV32IMA, 8051, STC devices and six trainer profiles. CrispEmu runs in a browser and from the command line. The examples include their own small programs. No OS image or account is required.
+Compare a program on **W65C02, NMOS 6502 and Z80**, inspect the instructions that changed a byte, or boot a **functional 80386 AT**. The processor lab adds 8085, CDP1802, 8086, 8088, RV32IMA, 8051, STC devices, a 6809 trainer, six teaching profiles and functional or wired x86 execution. CrispEmu runs in a browser and from the command line. The examples include their own small programs. No OS image or account is required.
 
 Try **Instruction trace → Run** twice, then select step 2. RAM at $4000 goes back from 7 to 8. Choose **Latest** to return to the stopped CPU. In **386 PC**, start the built-in demo and send text over COM1 to see it echoed.
 
 ## Downloads
 
-[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.3.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.3.0)
+[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.4.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.4.0)
 
 The portable ZIP needs Node for the CLI or a local web server for the GUI. The Mac preview bundles Node. From its extracted directory, run `./crispemu gui` or `./crispemu countdown 8`. It is a terminal launcher with a browser interface and is unsigned. Use the source or portable build if macOS blocks it.
 
@@ -134,6 +134,56 @@ console.log(cpu.stateAt(), cpu.memory('4000').bytes[0])
 
 For custom buses, import the [CPU cores](cpu-cores/README.md) directly from `./cpu-cores/index.js`. For the complete PC, use the [worker API](pc-emulator/README.md). To export only the workbench and 8-bit cores, run `node vendor.js ../cpu-bench`. Add `pc-emulator` as a second argument to include the PC and the processor lab. The destination must be new. The exporter checks both pinned inventories and emits SHA256SUMS.
 
+## Compare functional and wired x86
+
+In **Processor lab**, select **80386DX · wired** and click **Run**.
+The board reads its reset vector at $FFFFFFF0 and jumps to F000:0100.
+The program stores 42 at $0500, reads it back and halts. Scroll through
+**Completed transfers** to see the addresses, widths and available values.
+Try the same program on **Harris 80C286 · wired boot CPU**. Its reset
+fetch is at $FFFFF0.
+
+- Enable **Open RAM D0** and run again. The disconnected data pin raises
+  a floating-wire fault before the guest can read the stored value.
+- Clear that switch, set **Hold READY inactive** to 12 and run again.
+  The trace reports waits on the initial fetch. The value stays 42.
+- Choose **Single bus ticks** to advance one 286 clock or 386DX phase
+  per step. Otherwise a step advances to instruction retirement.
+- Switch between the compiled and reference circuit solvers to compare
+  the same wiring. Changing settings resets the session.
+
+The functional 286 and 386 profiles start at 0000:0000 in flat 1 MiB
+RAM and report the byte written at $0500. Wired profiles report the read
+at that address. They place short programs at F000:0100 in a ROM with
+a reset jump. An exact 64 KiB ROM supplies its own reset vector.
+The Harris profile is an experimental real-mode boot subset. For a
+complete functional PC and disk boot use **386 PC**.
+
+```sh
+node crispemu.js lab --cpu i80286
+node crispemu.js lab --cpu i80386
+node crispemu.js lab --cpu harris286 --solver reference --hold 12
+node crispemu.js lab --cpu i80386dx --phase --steps 100
+node crispemu.js lab --cpu i80386dx --disconnect
+```
+
+The last command deliberately exits with a fault. The session API takes
+a third options argument, for example `{solver: 'compiled', phase: true,
+disconnect: false, hold: 12}`. The trace retains up to 64 completed
+transfers. Tick counts start after board initialization.
+
+## MC6809 serial example
+
+Select **MC6809 trainer**, replace the program with
+`B6 A0 01 B7 A0 01 20 F8`, set the limit to 3 and click **Reset**.
+Send the hexadecimal byte `41`, then `42`. Each three-instruction loop
+reads the MC6850, writes the byte back and branches. The command-line
+equivalent for the first byte is
+
+```sh
+node crispemu.js lab --cpu m6809 --steps 3 --input 41 --hex "B6 A0 01 B7 A0 01 20 F8"
+```
+
 ## Trainer examples
 
 Choose **CARDIAC** and replace its example with these three lines.
@@ -175,6 +225,11 @@ keeps the standalone players out of the application bundle.
 Check the trainer sources against the pinned cw-board commit with
 `node tools/check-trainers.mjs /path/to/cw-board`. Only the R6507 import
 path changes so the 6507 SBC shares the packaged W65C02 core.
+Run `python3 tools/board-sources.py /path/to/cw-board` to verify the
+additional 6809 and wired x86 modules. The script compares the pinned
+Git objects without modifying the checkout. It reuses 16 identical modules
+from the PC package. The optional `--write` flag refreshes the projection.
+Review the changes, notices and pinned engine inventory before shipping.
 
 ## Builds and tests
 

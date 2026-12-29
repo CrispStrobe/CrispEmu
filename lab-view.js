@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import {profiles} from './lab.js'
+import {isWired} from './boards.js'
 import {listings} from './trainers.js'
 import {parseBytes} from './trace.js'
 
@@ -19,6 +20,8 @@ function clear(message = 'Ready') {
   worker = null
   busy(false)
   get('registers').replaceChildren()
+  get('bus-section').hidden = true
+  get('bus').textContent = ''
   get('panel').value = ''
   get('status').value = message
   get('events').textContent = get('error').textContent = ''
@@ -34,13 +37,24 @@ function show(state) {
   const decimal = state.id === 'cardiac'
   get('format').textContent = 'Registers · ' + (decimal ? 'decimal' : 'hex')
   get('panel').value = state.display || (state.segments ? 'Segment masks · ' + state.segments.map(hex).join(' ') : '')
-  if (state.reason === 'waiting' && ['cardiac', 'microtronic'].includes(state.id)) {
-    get('prompt').textContent = decimal ? 'Input card (−999 to 999)' : 'Key (0–F)'
+  const serial = state.id === 'm6809' && ['ready', 'limit'].includes(state.reason)
+  if (serial || (state.reason === 'waiting' && ['cardiac', 'microtronic'].includes(state.id))) {
+    get('prompt').textContent = serial ? 'ACIA byte (00–FF)' : decimal ? 'Input card (−999 to 999)' : 'Key (0–F)'
     get('reply').hidden = false
     get('answer').value = ''
-    get('answer').focus()
+    if (!serial) get('answer').focus()
   }
   const stats = [state.reason, state.steps === 1 ? '1 step' : state.steps + ' steps']
+  if (state.transfers) {
+    stats.push(state.ticks + ' ' + state.unit)
+    get('bus-section').hidden = false
+    const bus = get('bus')
+    bus.textContent = state.transfers.map(t =>
+      '#' + t.tick + '  ' + t.kind + '  $' + hex(t.address) + '  ' + t.width + ' B' +
+      (t.value == null ? '' : '  $' + hex(t.value)) + (t.waits ? '  waits ' + t.waits : '')
+    ).join('\n') || 'No completed transfers'
+    bus.scrollTop = bus.scrollHeight
+  }
   if (state.cycles != null) stats.push(state.cycles + ' cycles')
   if (state.retired != null) stats.push(state.retired + ' retired')
   if (state.flash) stats.push(state.flash / 1024 + ' KiB code')
@@ -66,6 +80,10 @@ function execute(limit, input) {
     const message = {limit, input}
     if (!worker) {
       message.id = cpu.value
+      if (isWired(cpu.value)) message.options = {
+        phase: get('phase').checked, solver: get('solver').value,
+        disconnect: get('disconnect').checked, hold: get('hold').valueAsNumber
+      }
       message.bytes = listings[cpu.value] ? bytes.value : parseBytes(bytes.value)
       const active = worker = new Worker(new URL('./lab-worker.js', import.meta.url))
       active.onmessage = event => { if (worker === active) show(event.data) }
@@ -80,6 +98,9 @@ function execute(limit, input) {
 function example() {
   clear()
   const [, program, hint] = profiles[cpu.value]
+  get('wiring').hidden = !isWired(cpu.value)
+  get('phase').checked = get('disconnect').checked = false
+  get('hold').value = '0'
   const listing = listings[cpu.value]
   get('program-label').textContent = listing ? 'Program listing' : 'Program · hex bytes'
   get('open-label').textContent = listing ? 'Open listing' : 'Open binary'
@@ -92,6 +113,7 @@ const requested = location.hash.slice(1).toLowerCase()
 cpu.value = Object.hasOwn(profiles, requested) ? requested : 'i8085'
 cpu.onchange = get('example').onclick = example
 bytes.oninput = () => clear()
+for (const name of ['phase', 'disconnect', 'solver', 'hold']) get(name).oninput = () => clear()
 get('reply').onsubmit = event => {
   event.preventDefault()
   execute(get('limit').valueAsNumber, get('answer').value)

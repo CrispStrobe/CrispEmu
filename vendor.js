@@ -9,7 +9,7 @@ const root = dirname(fileURLToPath(import.meta.url))
 // Additional engines are documented in engines/NOTICE.md.
 // Nothing inside an input directory decides which inventory is trusted.
 const pins = {
-  'engines': '42038ae9b8f8b66db2b7768aadbe8d15c616284dd8fb9ddeb768b326389a13e1',
+  'engines': 'e0a8c15c5b185b6c849dbf3e5aaeda9b748579af2c4a69b95365890b1c64b06e',
   'cpu-cores': '955b3168603a98a7ea46470ab52fc1d50c9ab829c856afaa419dfc0ad8708f1c',
   'pc-emulator': '32cad5644ea633b9aebab230101a653cbaeeebeff3aac0191092066ab9bd84c5'
 }
@@ -33,7 +33,7 @@ export async function exportBench(target, {cpu = join(root, 'cpu-cores'), pc} = 
   if (pc) {
     await collect(files, 'pc-emulator', pc)
     await collect(files, 'engines', join(root, 'engines'))
-    for (const file of ['lab.html', 'lab.js', 'lab-cli.js', 'lab-worker.js', 'lab-view.js', 'trainers.js'])
+    for (const file of ['lab.html', 'lab.js', 'lab-cli.js', 'lab-worker.js', 'lab-view.js', 'trainers.js', 'boards.js'])
       files.set(file, await readFile(join(root, file)))
   }
   for (const file of ['LICENSE', 'cli.js', 'smoke.js', 'view.js', 'countdown.js', 'index.html', 'trace.html', 'trace.js', 'trace-view.js', 'trace-cli.js', 'crispemu.js']) {

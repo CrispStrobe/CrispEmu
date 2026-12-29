@@ -14,6 +14,7 @@ textarea{width:100%;display:block;font:1rem/1.6 monospace}button{cursor:pointer}
 #run{color:#10252c;background:#8ce4bd;font-weight:bold}#error{color:#ffb6a2}
 #registers{display:flex;flex-wrap:wrap;gap:.4rem}
 code{background:#1b2935;color:#bed1dc;padding:.3rem .6rem;border-radius:.35rem}b{color:#fff}
+#bus{max-height:14rem;overflow:auto;color:#bed1dc}
 #events{max-height:14rem;overflow:auto;line-height:1.7;background:#1b2935;padding:.6rem}
 </style>
 <a href="./index.html">← CrispEmu</a>
@@ -23,6 +24,12 @@ code{background:#1b2935;color:#bed1dc;padding:.3rem .6rem;border-radius:.35rem}b
 <button id="example">Example</button>
 <label><span id="open-label">Open binary</span> <input type="file" id="file"></label>
 </div>
+<div id="wiring" hidden><div class="row">
+<label>Solver <select id="solver"><option value="compiled">Compiled</option><option value="reference">Reference</option></select></label>
+<label><input id="phase" type="checkbox"> Single bus ticks</label>
+<label><input id="disconnect" type="checkbox"> Open RAM D0</label>
+<label>Hold READY inactive <input id="hold" type="number" min="0" max="32" value="0"> ticks</label>
+</div></div>
 <p id="hint"></p>
 <label><span id="program-label">Program · hex bytes</span><textarea rows="2" id="bytes" spellcheck="false"></textarea></label>
 <div class="row">
@@ -35,6 +42,7 @@ code{background:#1b2935;color:#bed1dc;padding:.3rem .6rem;border-radius:.35rem}b
 <output id="status"></output>
 <output id="panel"></output><h2 id="format">Registers · hex</h2><div id="registers"></div>
 <h2>Output · last 64 events</h2><pre id="events"></pre>
+<section hidden id="bus-section"><h2>Completed transfers · last 64</h2><pre id="bus"></pre></section>
 <details><summary>How to use this lab</summary>
 Changing processor loads its example. Editing bytes discards execution state. Run continues for up to the selected number of steps. Stop discards the worker. Reset reloads the current program.
 The 8051 profiles show changes to the P1 latch. STC89C52 and STC89C52RC share a model.

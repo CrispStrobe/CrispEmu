@@ -4,7 +4,7 @@ self.onmessage = async ({data}) => {
   try {
     if (data.bytes !== undefined) {
       const {createLab} = await import('./lab.js')
-      session = await createLab(data.id, data.bytes)
+      session = await createLab(data.id, data.bytes, data.options)
     }
     if (data.input !== undefined) {
       try { session.input(data.input) }

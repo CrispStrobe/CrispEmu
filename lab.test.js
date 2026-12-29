@@ -4,7 +4,13 @@ import {test} from 'node:test'
 import {createLab, profiles} from './lab.js'
 import {parseBytes} from './trace.js'
 
+const edited = 'B8 29 00 A3 00 05 A1 00 05 F4'
 const programs = {
+  m6809: ['86 29 B7 A0 01 20 FE', 'ACIA', 'a', 41, 'limit'],
+  i80286: [edited, 'RAM 0500', 'ax', 41],
+  i80386: [edited, 'RAM 0500', 'eax', 41],
+  harris286: [edited, 'RAM 0500', 'ax', 41],
+  i80386dx: [edited, 'RAM 0500', 'eax', 41],
   mcs48: ['23 29 39 04 03', 'P1', 'a', 41, 'limit'],
   cp1: ['23 29 39 04 03', 'P1', 'a', 41, 'limit'],
   sbc6507: ['A9 FF 85 81 A9 29 85 80 4C 08 10', 'PA', 'a', 41, 'limit'],
@@ -148,4 +154,70 @@ test('browser worker keeps the card reader alive across bad input and repeated r
   const reset = await send({id: 'cardiac', bytes, limit: 0})
   assert.deepEqual(reset.events, [])
   assert.equal(reset.steps, 0)
+})
+
+for (const id of ['harris286', 'i80386dx']) {
+  const example = parseBytes(profiles[id][1])
+  test(id + ' has matching physical transfers by tick and instruction with READY delayed', async () => {
+    const reference = await createLab(id, example, {solver: 'reference', hold: 12})
+    const compiled = await createLab(id, example, {solver: 'compiled', phase: true, hold: 12})
+    const initial = compiled.run(1)
+    assert.equal(initial.retired, 0)
+    assert.equal(initial.ticks, 1)
+    const expected = reference.run(8)
+    const actual = compiled.run(128)
+    assert.equal(expected.reason, 'halted')
+    assert.equal(actual.reason, 'halted')
+    assert.equal(actual.retired, 5)
+    assert.equal(actual.steps, actual.ticks)
+    assert.equal(actual.ticks, expected.ticks)
+    assert.deepEqual(actual.registers, expected.registers)
+    assert.deepEqual(actual.transfers, expected.transfers)
+    const reset = actual.transfers[0]
+    assert.equal(reset.address, id === 'harris286' ? 0xfffff0 : 0xfffffff0)
+    assert.equal(reset.value, 0xea)
+    assert.ok(reset.waits > 0)
+    assert.deepEqual(actual.transfers.filter(t => t.address === 0x500).map(t => t.kind),
+      ['memory-write', 'memory-read'])
+    assert.equal(actual.events[0].value, 42)
+    actual.transfers[0].value = 0
+    assert.equal(compiled.snapshot().transfers[0].value, 0xea)
+  })
+  test(id + ' has no hidden memory fallback with RAM D0 open', async () => {
+    for (const solver of ['reference', 'compiled']) {
+      const session = await createLab(id, example, {solver, disconnect: true})
+      const state = session.run(8)
+      assert.equal(state.reason, 'fault')
+      assert.match(state.fault, /FLOATING: ram0.d0/)
+      assert.equal(state.events.length, 0)
+      assert.deepEqual(session.run(), state)
+    }
+  })
+  test(id + ' rejects overlap and invalid bus settings', async () => {
+    await assert.rejects(createLab(id, new Uint8Array(0xfef1)), /reset vector/)
+    await assert.rejects(createLab(id, example, {hold: -1}), /READY/)
+    await assert.rejects(createLab(id, example, {solver: 'invented'}), /solver/)
+  })
+}
+
+test('functional x86 refuses wire options and executes port output', async () => {
+  for (const id of ['i80286', 'i80386']) {
+    const bytes = parseBytes('B0 31 E6 80 F4')
+    await assert.rejects(createLab(id, bytes, {disconnect: true}), /wired/)
+    const m = await createLab(id, bytes)
+    assert.deepEqual(m.run().events, [{step: 2, port: 'OUT 128', value: 49}])
+  }
+})
+
+test('MC6809 ACIA accepts a new character once the previous byte has been read', async () => {
+  const m = await createLab('m6809', parseBytes('B6 A0 01 B7 A0 01 20 F8'))
+  assert.throws(() => m.input('100'), /hexadecimal/)
+  m.input('41')
+  assert.throws(() => m.input('42'), /pending/)
+  assert.equal(m.run(3).registers.rxReady, 0)
+  m.input('42')
+  assert.deepEqual(m.run(3).events.map(e => e.value), [65, 66])
+  await assert.rejects(createLab('m6809', new Uint8Array(4097)), /4096/)
+  const bad = await createLab('m6809', Uint8Array.of(0x01))
+  assert.equal(bad.run().reason, 'fault')
 })
