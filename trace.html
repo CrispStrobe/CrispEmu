@@ -26,7 +26,18 @@
   table { width:100%; font-size:.9rem; border-collapse:collapse; text-align:left }
   td, th { padding:.28rem .5rem; border-bottom:1px solid #354450 }
   th { position:sticky; top:0; background:#111920 }
-  tbody tr:last-child { background:#20433e }
+  tbody tr[aria-current] { background:#20433e }
+  td button { font:inherit; border:0; padding:0 .25rem; color:#8ce4bd }
+  #memory { margin:.4rem 0; overflow:auto }
+  #memory .row { margin:.2rem 0 }
+  #timeline { flex:1; min-width:6rem; padding:0; accent-color:#8ce4bd }
+  #dump { font: .9rem/1.6 ui-monospace, monospace; overflow:auto; background:#1b2935; padding:.45rem }
+  #dump div { white-space:pre }
+  #dump span { padding:0 .22rem }
+  #dump .written { background:#8ce4bd; color:#10252c }
+  #dump .focus { outline:1px solid #ffc379 }
+  #memory-error { color:#ffb6a2 }
+  @media(max-width:600px) { #dump { font-size:.8rem } #dump span { padding:0 .13rem } }
   #error { color:#ffb6a2 }
 </style>
 <a href="./index.html">← CPU bench</a>
@@ -51,12 +62,32 @@
 <div id="error" role="alert"></div>
 <output id="status"></output>
 <pre id="registers"></pre>
+<section id="memory" hidden aria-label="Memory inspector">
+  <div class="row">
+    <label>Memory $ <input type="text" id="location" value="4000"></label>
+    <button id="prev" aria-label="Previous 64 bytes">←</button>
+    <button id="next" aria-label="Next 64 bytes">→</button>
+    <select id="follow" aria-label="Memory location">
+      <option value="watch">Follow watch</option><option value="pc">Follow PC</option>
+      <option value="fixed">Fixed address</option>
+    </select>
+  </div>
+  <div class="row">
+    <output id="position"></output>
+    <input id="timeline" type="range" min="0" max="0" value="0" aria-label="Inspect memory after instruction">
+    <button id="live">Latest</button>
+  </div>
+  <div id="memory-error" role="alert"></div>
+  <div id="dump"></div>
+</section>
 <details><summary>How to trace a program</summary>
   Addresses and bytes are hexadecimal. Run stops before the breakpoint or after a write to the watched address.
   Step crosses a breakpoint. Clear Watch to run without stopping at each write.
   Editing the program or its addresses starts a fresh session on the next action.
   The example counts down at $4000. NMOS 6502 loops at $0208 until the limit or a breakpoint.
-  Save trace exports registers and the last 64 instructions as JSON.
+  Select a step number or drag the slider to inspect earlier memory. Green bytes were written at that step.
+  The outline marks the selected address. Registers and execution stay at the latest step.
+  Save trace exports registers, the last 64 instructions and the displayed memory as JSON.
   This is flat 64 KiB RAM with no devices or firmware.
 </details>
 <div id="scroll"><table><thead><tr><th>Step</th><th>PC</th><th>Op</th><th>Cycles</th><th>Writes</th></tr></thead><tbody></tbody></table></div>

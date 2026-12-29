@@ -44,8 +44,28 @@ final class Check: NSObject, WKNavigationDelegate {
             field('break').value = ''
             field('run').click()
             if (!field('status').textContent.startsWith('write')) throw Error('watch ' + cpu)
+            const byte = () => field('dump').querySelector('.focus')?.textContent
+            if (byte() !== '07') throw Error('live RAM ' + cpu)
+            inspector.contentDocument.querySelector('tr[data-step="2"] button').click()
+            if (byte() !== '08' || !field('dump').querySelector('.written.focus')) throw Error('memory step ' + cpu)
+            field('timeline').value = '0'
+            field('timeline').dispatchEvent(new Event('input'))
+            if (byte() !== '00') throw Error('initial RAM ' + cpu)
+            field('live').click()
+            if (byte() !== '07') throw Error('latest RAM ' + cpu)
+            field('follow').value = 'pc'
+            field('follow').dispatchEvent(new Event('change'))
+            if (field('location').value !== '0205') throw Error('PC memory ' + cpu)
+            field('location').value = 'FFFF'
+            field('location').dispatchEvent(new Event('input'))
+            if (!field('next').disabled || byte() !== '00') throw Error('end RAM ' + cpu)
+            field('prev').click()
+            if (field('location').value !== 'FF80') throw Error('back page ' + cpu)
+            field('follow').value = 'watch'
+            field('follow').dispatchEvent(new Event('change'))
             field('reset').click()
             if (inspector.contentDocument.querySelector('tbody').rows.length) throw Error('reset ' + cpu)
+            if (byte() !== '00') throw Error('reset memory ' + cpu)
         }
         inspector.remove()
         const links = [...document.querySelectorAll('nav a')]

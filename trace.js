@@ -59,6 +59,27 @@ export function createTrace({model, bytes, load = 0x200, start = load}) {
       trace: structuredClone(trace)}
   }
 
+  // RAM after a retained instruction, or just before the oldest one.
+  // Undo writes in reverse bus order on a small detached window only.
+  function memory(at, step = steps) {
+    const focus = address(at)
+    const base = focus & 0xffc0
+    const first = steps - history.length
+    if (!Number.isSafeInteger(step) || step < first || step > steps)
+      throw new RangeError('Choose a memory step from ' + first + ' to ' + steps)
+    const data = ram.slice(base, base + 64)
+    function undo(changes) {
+      for (let i = changes.length - 1; i >= 0; i--) {
+        const {address, before} = changes[i]
+        if (address >= base && address < base + 64) data[address - base] = before
+      }
+    }
+    if (reason === 'fault') undo(writes)
+    for (let n = steps; n > step; n--) undo(history[(n - 1) % 64].writes)
+    const selected = step > first ? history[(step - 1) % 64] : null
+    return {step, base, focus, bytes: Array.from(data), writes: structuredClone(selected?.writes ?? [])}
+  }
+
   function run(limit, {breakpoint, watch} = {}) {
     if (!Number.isInteger(limit) || limit < 1 || limit > 10000) throw new RangeError('Choose 1 to 10000 instructions')
     if (breakpoint !== undefined) breakpoint = address(breakpoint)
@@ -86,5 +107,5 @@ export function createTrace({model, bytes, load = 0x200, start = load}) {
     return snapshot()
   }
   reset()
-  return {reset, run, snapshot, peek: addr => ram[address(addr)]}
+  return {reset, run, snapshot, memory, peek: addr => ram[address(addr)]}
 }

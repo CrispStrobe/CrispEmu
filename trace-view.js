@@ -1,12 +1,79 @@
 // SPDX-License-Identifier: MPL-2.0
-import {createTrace, examples, parseBytes} from './trace.js'
+import {address, createTrace, examples, parseBytes} from './trace.js'
 
 const get = id => document.getElementById(id)
 const hex = (n, width = 4) => n.toString(16).toUpperCase().padStart(width, '0')
 const optional = id => get(id).value.trim() || undefined
-let session, version = 0
+let session, current, page, version = 0
+const timeline = get('timeline')
+const locationField = get('location')
+const follow = get('follow')
+
+function inspect(step = timeline.valueAsNumber) {
+  if (!session || !current) return
+  const {steps, trace, registers} = current
+  timeline.value = step
+  get('position').value = 'RAM after ' + step + ' / ' + steps
+  get('live').disabled = step === steps
+  for (const row of document.querySelectorAll('tbody tr')) {
+    if (Number(row.dataset.step) === step) row.setAttribute('aria-current', 'step')
+    else row.removeAttribute('aria-current')
+  }
+  get('dump').replaceChildren()
+  get('memory-error').textContent = ''
+  page = undefined
+  try {
+    if (follow.value === 'watch' && optional('watch')) locationField.value = hex(address(optional('watch')))
+    if (follow.value === 'pc') {
+      const pc = step === steps ? registers.pc : trace[trace.length - (steps - step)].pc
+      locationField.value = hex(pc)
+    }
+    page = session.memory(locationField.value.trim(), step)
+  } catch (error) {
+    get('memory-error').textContent = error.message
+  }
+  get('save').disabled = !page
+  get('prev').disabled = !page || page.base === 0
+  get('next').disabled = !page || page.base === 0xffc0
+  if (!page) return
+  const width = window.innerWidth < 650 ? 8 : 16
+  const written = new Set(page.writes.map(write => write.address))
+  for (let i = 0; i < page.bytes.length; i += width) {
+    const row = document.createElement('div')
+    row.textContent = hex(page.base + i) + '  '
+    const part = page.bytes.slice(i, i + width)
+    part.forEach((value, offset) => {
+      const at = page.base + i + offset
+      const cell = document.createElement('span')
+      cell.title = '$' + hex(at) + ' = ' + value
+      cell.textContent = hex(value, 2)
+      if (written.has(at)) cell.classList.add('written')
+      if (at === page.focus) cell.classList.add('focus')
+      row.append(cell)
+    })
+    row.append('  ' + part.map(n => n >= 32 && n <= 126 ? String.fromCharCode(n) : '.').join(''))
+    get('dump').append(row)
+  }
+}
+
+timeline.oninput = () => inspect()
+get('live').onclick = () => inspect(current.steps)
+get('watch').oninput = follow.onchange = () => inspect()
+locationField.oninput = () => {
+  follow.value = 'fixed'
+  inspect()
+}
+for (const [id, delta] of [['prev', -64], ['next', 64]]) {
+  get(id).onclick = () => {
+    locationField.value = hex(page.base + delta)
+    follow.value = 'fixed'
+    inspect()
+  }
+}
+window.addEventListener('resize', () => inspect())
 
 function render(state) {
+  current = state
   const {reason, steps, cycles, registers, trace} = state
   get('status').textContent = reason + ' · ' + steps + ' instructions · ' + cycles + ' cycles'
   get('registers').textContent = Object.entries(registers).map(([name, value]) =>
@@ -15,17 +82,28 @@ function render(state) {
   body.replaceChildren()
   for (const row of trace) {
     const tr = body.insertRow()
+    tr.dataset.step = row.step
+    const button = document.createElement('button')
+    button.textContent = row.step
+    button.title = 'Inspect RAM after step ' + row.step
+    button.onclick = () => inspect(row.step)
+    tr.insertCell().append(button)
     const writes = row.writes.map(w => '$' + hex(w.address) + ' ' + hex(w.before, 2) + ' → ' + hex(w.value, 2))
-    for (const value of [row.step, hex(row.pc), hex(row.opcode, 2), row.cycles, writes.join(', ')])
+    for (const value of [hex(row.pc), hex(row.opcode, 2), row.cycles, writes.join(', ')])
       tr.insertCell().textContent = value
   }
   get('scroll').scrollTop = get('scroll').scrollHeight
-  get('save').disabled = false
+  get('memory').hidden = false
+  timeline.min = steps - trace.length
+  timeline.max = steps
+  timeline.disabled = !trace.length
+  inspect(steps)
 }
 
 function invalidate() {
   version++
-  session = null
+  session = current = page = null
+  get('memory').hidden = true
   get('save').disabled = true
   get('status').textContent = 'Ready to load'
   get('error').textContent = get('registers').textContent = ''
@@ -52,6 +130,7 @@ function demo() {
   get('bytes').value = examples[get('cpu').value]
   get('load').value = '0200'
   get('start').value = ''
+  follow.value = 'watch'
   get('watch').value = '4000'
   get('break').value = get('cpu').value === 'NMOS6502' ? '0208' : ''
   execute('reset')
@@ -69,6 +148,7 @@ get('file').onchange = async event => {
     if (bytes.length !== file.size) throw Error('Incomplete file')
     invalidate()
     get('bytes').value = Array.from(bytes, byte => hex(byte, 2)).join(' ')
+    follow.value = 'pc'
     get('watch').value = get('break').value = ''
   } catch (error) {
     if (version === token) get('error').textContent = error.message
@@ -77,7 +157,7 @@ get('file').onchange = async event => {
 get('save').onclick = () => {
   const link = document.createElement('a')
   link.download = 'trace-' + get('cpu').value + '.json'
-  link.href = URL.createObjectURL(new Blob([JSON.stringify(session.snapshot(), null, 2)], {type: 'application/json'}))
+  link.href = URL.createObjectURL(new Blob([JSON.stringify({...current, memory: page}, null, 2)], {type: 'application/json'}))
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }

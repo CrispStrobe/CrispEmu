@@ -32,17 +32,28 @@ the CPU to replace the current bytes with the matching countdown program.
   addresses or CPU also starts a fresh session. The limit is per run.
 - **Save trace** exports a JSON snapshot with the last 64 instructions,
   opcodes, cycle deltas, and memory writes including old and new values.
+  It includes the selected RAM view.
+- Select a step number or move the slider to inspect the 64-byte block
+  containing the watched address, program counter or a fixed address.
+  The view highlights writes at the selected step. You can inspect the last
+  64 instructions and the state immediately before them. Registers and
+  execution stay live. Return to the latest step to see current RAM.
 
 The CLI uses the same engine. Omitting the file selects a demo.
 
 ```sh
 node trace-cli.js --cpu W65C02 --watch 4000
+node trace-cli.js --cpu W65C02 --memory 4000 --at 2
 node trace-cli.js --cpu NMOS6502 --break 0208
 node trace-cli.js --cpu Z80 --load 8000 --steps 200 program.bin
 ```
 
 The example writes 8 at $4000 on the second instruction. The NMOS example
 loops at $0208. The W65C02 and Z80 examples halt after the last write.
+
+Use `--memory HEX` to include a block in the JSON output. The optional
+`--at` takes a decimal step within the retained history. In the second
+example, `memory.bytes[0]` is 8 at step 2 even though execution has halted.
 
 ## Export a standalone folder
 

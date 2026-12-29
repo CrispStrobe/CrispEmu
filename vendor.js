@@ -45,6 +45,7 @@ export async function exportBench(target, {cpu = join(root, 'node_modules/@crisp
 
 Run \`node smoke.js\` and \`node cli.js 8\` here with Node 22 or newer.
 Open Instruction trace or run \`node trace-cli.js --help\` for binary programs.
+Select a trace step to inspect earlier RAM or try node trace-cli.js --memory 4000 --at 2.
 Start \`python3 -m http.server 8000 --bind 127.0.0.1\` in this folder and
 open http://127.0.0.1:8000/ for the browser controls. Stop with Ctrl+C.
 

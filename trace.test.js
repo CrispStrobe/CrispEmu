@@ -56,3 +56,46 @@ test('malformed bytes, oversized images, invalid addresses and budgets fail befo
   assert.equal(cpu.snapshot().steps, 0)
   assert.equal(cpu.run(1).reason, 'halted')
 })
+
+for (const [model, text] of Object.entries(examples)) {
+  test(model + ' shows earlier writes without moving execution or mutating memory', () => {
+    const cpu = createTrace({model, bytes: parseBytes(text)})
+    const live = cpu.run(25)
+    for (let step = 0; step <= 25; step++) {
+      const page = cpu.memory('4001', step)
+      assert.equal(page.base, 0x4000)
+      assert.equal(page.focus, 0x4001)
+      assert.equal(page.bytes[0], step < 2 ? 0 : 8 - Math.floor((step - 2) / 3))
+      assert.equal(page.writes.length, step % 3 === 2 ? 1 : 0)
+      if (page.writes.length) page.writes[0].value = 99
+      page.bytes.fill(99)
+    }
+    assert.deepEqual(cpu.snapshot(), live)
+    assert.equal(cpu.peek(0x4000), 1)
+    assert.equal(cpu.memory(0).bytes.length, 64)
+    assert.equal(cpu.memory('FFFF').base, 0xffc0)
+    cpu.reset()
+    assert.equal(cpu.memory('4000').bytes[0], 0)
+    assert.throws(() => cpu.memory(0, 1))
+  })
+}
+
+test('retained memory spans exactly the ring and preceding boundary', () => {
+  const cpu = createTrace({model: 'W65C02', bytes: parseBytes('EE FF FF 80 FB')})
+  cpu.run(129)
+  assert.equal(cpu.memory('FFFF').bytes[63], 65)
+  assert.equal(cpu.memory('FFFF', 65).bytes[63], 33)
+  assert.equal(cpu.memory('FFFF', 66).bytes[63], 33)
+  assert.throws(() => cpu.memory(0, 64))
+  assert.throws(() => cpu.memory(0, 130))
+  assert.throws(() => cpu.memory(0, 65.5))
+  assert.throws(() => cpu.memory(65536))
+})
+
+test('two-byte stack writes are undone together', () => {
+  const cpu = createTrace({model: 'Z80', bytes: parseBytes('31 02 40 01 34 12 C5 76')})
+  cpu.run(4)
+  assert.deepEqual(cpu.memory('4000', 2).bytes.slice(0, 2), [0, 0])
+  assert.deepEqual(cpu.memory('4000', 3).bytes.slice(0, 2), [52, 18])
+  assert.equal(cpu.memory('4000', 3).writes.length, 2)
+})
