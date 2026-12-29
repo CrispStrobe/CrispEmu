@@ -1,0 +1,13 @@
+{
+  "name": "cw-emulator-pilot",
+  "private": true,
+  "license": "MPL-2.0",
+  "type": "module",
+  "scripts": {
+    "start": "node cli.js",
+    "test": "node smoke.js"
+  },
+  "dependencies": {
+    "@crispstrobe/cpu-cores": "~0.4.0"
+  }
+}
