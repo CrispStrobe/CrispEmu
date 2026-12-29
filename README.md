@@ -1,13 +1,13 @@
 # Countdown CPU bench
 
-A standalone consumer of `@crispstrobe/cpu-cores` 0.4.x. The CLI and static page share one ES module and need no other npm packages, build tools or network access. Supply the packed tarball locally.
+A standalone consumer of `@crispstrobe/cpu-cores` 0.4.1. The CLI and static page share one ES module and need no other npm packages, build tools or network access. Supply the packed tarball locally.
 
 ## Run offline
 
 From this directory with modern Node and npm, substitute your tarball path below.
 
 ```sh
-npm install --offline --ignore-scripts --no-save --no-audit --no-fund /path/to/crispstrobe-cpu-cores-0.4.0.tgz
+npm install --offline --ignore-scripts --no-save --no-audit --no-fund /path/to/crispstrobe-cpu-cores-0.4.1.tgz
 node smoke.js
 node cli.js 8
 python3 -m http.server 8000 --bind 127.0.0.1
@@ -18,6 +18,35 @@ Open [the bench](http://127.0.0.1:8000/) in a browser with import maps. The loca
 The CLI defaults to 8, prints one JSON array and exits nonzero on invalid input. Each model gets fresh 64 KiB RAM and starts directly at $0200. Two instruction encodings implement the same loop. Each writes the counter to $4000, decrements it and branches until zero. The host stops at $0208 and enforces a limit of 1 + 3 × count instructions.
 
 For 8, expect 25 instructions and writes from 8 through 1 on each core. Both 6502 variants take 73 cycles and the Z80 takes 234. These are guest timings, independent of host speed.
+
+## Export a standalone folder
+
+Use the CPU 0.4.1 and optional functional PC 0.36.12 archives built from
+[cw-board 803521f5](https://github.com/CrispStrobe/cw-board/commit/803521f57f8afc0df9914810d8ebcf356425d839).
+The exporter checks pinned inventories before writing. It refuses to overwrite
+an existing directory and copies only listed supplier files. The exported
+folder includes source, licenses, command-line tools and a browser entry point.
+It requires no package installation after relocation. The CLI needs Node 22+
+and the GUI needs an HTTP server that serves ES modules and WASM locally.
+
+For the CPU bench and ROM runner alone use `node vendor.js ../cpu-bench`.
+For both players use the unpacked PC package directory as well.
+
+```sh
+export CW_PORTABLE_PC_PACKAGE=/absolute/path/to/pc-emulator
+npm test
+node vendor.js ../complete-bench "$CW_PORTABLE_PC_PACKAGE"
+cd ../complete-bench
+node cli.js 8
+node pc-emulator/scripts/pc-run.mjs --demo --guest-ms 8 --serial-in 4:88
+python3 -m http.server 8000 --bind 127.0.0.1
+```
+
+Open [the exported bench](http://127.0.0.1:8000/) to use the linked players.
+On macOS, run `swift check-webkit.swift http://127.0.0.1:8000/` from the pilot
+checkout in another terminal for a windowless GUI check. This exercises
+the countdown, ROM demos, memory inspection and reset, plus PC serial echo
+and pause if the PC is included. Stop the local server with Ctrl+C.
 
 ## License
 

@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: MPL-2.0
+import AppKit
+import WebKit
+
+func fail(_ reason: String) -> Never {
+    fputs("\(reason)\n", stderr)
+    exit(1)
+}
+
+final class Check: NSObject, WKNavigationDelegate {
+    func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
+        view.callAsyncJavaScript(#"""
+        const until = async (check, name) => {
+            for (let i = 0; i < 250; i++) {
+                if (check()) return
+                await new Promise(resolve => setTimeout(resolve, 40))
+            }
+            throw Error(name)
+        }
+        const rows = () => [...document.querySelectorAll('tbody tr')]
+        await until(() => rows().length === 3, 'missing CPU results')
+        const count = document.querySelector('#count')
+        count.value = '12'
+        document.querySelector('button').click()
+        const cursor = document.querySelector('#cursor')
+        cursor.value = 12
+        cursor.dispatchEvent(new Event('input'))
+        if (!rows().every(row => row.cells[1].textContent === '37' && row.cells[3].textContent === '1'))
+            throw Error('last write or steps differ')
+        const links = [...document.querySelectorAll('nav a')]
+        if (!links.length) throw Error('no runners linked')
+        for (const link of links) {
+            const frame = document.createElement('iframe')
+            frame.src = link.href
+            document.body.append(frame)
+            const get = id => frame.contentDocument?.getElementById(id)
+            await until(() => get('demo') && !get('demo').disabled, link.href)
+            if (get('cpu')) {
+                for (const cpu of ['w65c02', 'nmos6502', 'z80']) {
+                    await until(() => !get('program-controls').disabled, 'booting ' + cpu)
+                    get('cpu').value = cpu
+                    get('demo').click()
+                    await until(() => !get('execution-controls').disabled, 'loading ' + cpu)
+                    get('step').click()
+                    await until(() => !get('execution-controls').disabled, 'stepping ' + cpu)
+                    get('run').click()
+                    await until(() => get('memory').textContent.endsWith('= 0x2A'), 'running ' + cpu)
+                    get('reset').click()
+                    await until(() => get('memory').textContent.endsWith('= 0x00'), 'resetting ' + cpu)
+                }
+            } else {
+                // Inactive WKWebViews do not reliably receive animation frames.
+                const win = frame.contentWindow
+                win.requestAnimationFrame = fn => setTimeout(() => fn(performance.now()), 16)
+                win.cancelAnimationFrame = clearTimeout
+                get('demo').click()
+                await until(() => get('serial').textContent.includes('386 demo ready'), '386 boot')
+                get('serial-input').value = 'Hi'
+                get('serial-send').click()
+                await until(() => get('serial').textContent.includes('Hi'), '386 serial echo')
+                get('pause').click()
+                await until(() => !get('run').disabled, '386 pause')
+            }
+            frame.remove()
+        }
+        return links.map(link => link.textContent).join(', ')
+        """#, arguments: [:], in: nil, in: .page) { result in
+            switch result {
+            case .success(let value): print("Passed countdown and linked players:", value); exit(0)
+            case .failure(let error): fail(String(describing: error))
+            }
+        }
+    }
+}
+
+guard CommandLine.arguments.count == 2, let url = URL(string: CommandLine.arguments[1]),
+      url.host == "127.0.0.1", url.scheme == "http" else {
+    fail("Usage: swift check-webkit.swift http://127.0.0.1:8000/")
+}
+let app = NSApplication.shared
+app.setActivationPolicy(.prohibited)
+let config = WKWebViewConfiguration()
+config.websiteDataStore = .nonPersistent()
+if #available(macOS 14, *) { config.preferences.inactiveSchedulingPolicy = .none }
+let check = Check()
+let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 800, height: 600), configuration: config)
+view.navigationDelegate = check
+view.load(URLRequest(url: url))
+DispatchQueue.main.asyncAfter(deadline: .now() + 60) { fail("WebKit check timed out") }
+app.run()

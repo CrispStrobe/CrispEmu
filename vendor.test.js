@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: MPL-2.0
+import assert from 'node:assert/strict'
+import {execFileSync} from 'node:child_process'
+import {createHash} from 'node:crypto'
+import {mkdtemp, readFile, rename, rm, writeFile} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {test} from 'node:test'
+import {exportBench} from './vendor.js'
+
+const pc = process.env.CW_PORTABLE_PC_PACKAGE
+const run = (cwd, ...args) => execFileSync(process.execPath, args, {cwd, encoding: 'utf8', timeout: 30000})
+
+test('relocated CPU bench and ROM CLI run offline without node_modules', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'bench-'))
+  t.after(() => rm(root, {recursive: true, force: true}))
+  const target = join(root, 'export')
+  const moved = join(root, 'new location')
+  await exportBench(target)
+  await rename(target, moved)
+  assert.match(run(moved, 'smoke.js'), /Passed countdown/)
+  const html = await readFile(join(moved, 'index.html'), 'utf8')
+  assert.match(html, /cpu-cores\/demo\/index.html/)
+  assert.doesNotMatch(html, /node_modules|pc-emulator/)
+  await writeFile(join(root, 'demo.bin'), Uint8Array.of(0xa9, 42, 0x85, 16, 0xdb))
+  const result = JSON.parse(run(moved, 'cpu-cores/cpu-run.js', '--cpu', 'w65c02',
+    '--steps', '4', '--peek', '16', '../demo.bin'))
+  assert.equal(result.memory[0].value, 42)
+  assert.equal(result.steps, 3)
+  await assert.rejects(exportBench(moved), {code: 'EEXIST'})
+  assert.equal(await readFile(join(moved, 'index.html'), 'utf8'), html)
+  const cpu = join(moved, 'cpu-cores')
+  await writeFile(join(cpu, 'src/z80.js'), 'damaged')
+  await assert.rejects(exportBench(target, {cpu}), /Modified package file cpu-cores\/src\/z80.js/)
+  await assert.rejects(readFile(join(target, 'index.html')), {code: 'ENOENT'})
+  await writeFile(join(cpu, 'SHA256SUMS'), 'untrusted')
+  await assert.rejects(exportBench(target, {cpu}), /Unexpected package inventory/)
+})
+
+if (pc) test('complete export carries every inventoried file and boots the 386 CLI', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'bench-'))
+  t.after(() => rm(root, {recursive: true, force: true}))
+  const target = join(root, 'all')
+  await exportBench(target, {pc})
+  const sums = await readFile(join(target, 'SHA256SUMS'), 'utf8')
+  for (const line of sums.trimEnd().split('\n')) {
+    const [expected, path] = line.split('  ')
+    const data = await readFile(join(target, path))
+    assert.equal(createHash('sha256').update(data).digest('hex'), expected, path)
+  }
+  assert.match(await readFile(join(target, 'index.html'), 'utf8'), /pc-emulator\/player\/index.html/)
+  assert.equal(run(target, 'pc-emulator/scripts/pc-run.mjs', '--demo', '--guest-ms', '8',
+    '--serial-in', '4:88'), '386 demo ready\r\nX')
+})
