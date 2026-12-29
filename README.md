@@ -6,6 +6,12 @@ Compare a program on **W65C02, NMOS 6502 and Z80**, inspect the instructions tha
 
 Try **Instruction trace → Run** twice, then select step 2. RAM at $4000 goes back from 7 to 8. Choose **Latest** to return to the stopped CPU. In **386 PC**, start the built-in demo and send text over COM1 to see it echoed.
 
+## Downloads
+
+[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.1.0/CrispEmu-portable.zip) · [Mac Apple silicon](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.1.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.1.0)
+
+The portable ZIP needs Node for the CLI or a local web server for the GUI. The Mac preview bundles Node. From its extracted directory, run `./crispemu gui` or `./crispemu countdown 8`. It is a terminal launcher with a browser interface and is unsigned. Use the source or portable build if macOS blocks it.
+
 ## Run locally
 
 Download the [source ZIP](https://github.com/CrispStrobe/CrispEmu/archive/refs/heads/main.zip) and extract it, or use Git. With Node.js 22.16 or later, no package installation or build is required.
@@ -106,7 +112,7 @@ The [build workflow](.github/workflows/release.yml) is manual or triggered by a 
 | Linux | x64, ARM64, ppc64le, s390x, x64 musl |
 | Portable | Browser or Node.js with the source files |
 
-Cross-compilation alone does not establish runtime compatibility. The workflow smoke-tests the Linux x64 package. Other architectures need native qualification, especially big-endian s390x. For a local build use Python 3.11+, Go 1.25, curl and Node on macOS or Linux. Run `python3 tools/release.py --target darwin-arm64` with no existing dist directory. Omit the target for all archives. Runtime downloads are pinned in [node-sums.txt](tools/node-sums.txt).
+Cross-compilation alone does not establish runtime compatibility. The workflow includes a Linux x64 smoke test. The Apple silicon preview passed CLI and windowless WebKit checks. Other architectures need native qualification, especially big-endian s390x. For a local build use Python 3.11+, Go 1.25, curl and Node on macOS or Linux. Run `python3 tools/release.py --target darwin-arm64` with no existing dist directory. Omit the target for all archives. Runtime downloads are pinned in [node-sums.txt](tools/node-sums.txt).
 
 ## Scope and licenses
 

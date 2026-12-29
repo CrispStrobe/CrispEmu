@@ -50,7 +50,11 @@ def build(filename, staging, out):
         launcher = dest / ('crispemu' + suffix)
         subprocess.run(['go', 'build', '-trimpath', '-o', launcher, 'tools/launcher.go'], env=env, check=True)
         goroot = Path(subprocess.check_output(['go', 'env', 'GOROOT'], text=True).strip())
-        shutil.copy(goroot / 'LICENSE', dest / 'GO-LICENSE')
+        # Homebrew uses libexec as GOROOT and keeps LICENSE in its parent.
+        license_path = goroot / 'LICENSE'
+        if not license_path.exists() and goroot.name == 'libexec':
+            license_path = goroot.parent / 'LICENSE'
+        shutil.copy(license_path, dest / 'GO-LICENSE')
         shutil.copytree(staging, dest / 'app')
         shutil.copy('tools/launcher.go', dest)
         shutil.copy('README.md', dest)
@@ -59,7 +63,12 @@ def build(filename, staging, out):
             echo = subprocess.check_output([launcher, 'pc', '--demo', '--guest-ms', '8', '--serial-in', '4:88'])
             if echo != b'386 demo ready\r\nX':
                 raise ValueError('Unexpected PC output')
-        return Path(shutil.make_archive(str(out / name), 'zip' if win else 'gztar', temp, name))
+        if win:
+            return Path(shutil.make_archive(str(out / name), 'zip', temp, name))
+        result = out / (name + '.tar.gz')
+        with tarfile.open(result, 'w:gz', compresslevel=3) as bundle:
+            bundle.add(dest, arcname=name)
+        return result
 
 
 def main():
