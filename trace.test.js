@@ -99,3 +99,72 @@ test('two-byte stack writes are undone together', () => {
   assert.deepEqual(cpu.memory('4000', 3).bytes.slice(0, 2), [52, 18])
   assert.equal(cpu.memory('4000', 3).writes.length, 2)
 })
+
+for (const [model, text] of Object.entries(examples)) {
+  test(model + ' register and cycle history agrees with single stepping', () => {
+    const config = {model, bytes: parseBytes(text)}
+    const cpu = createTrace(config)
+    const reference = createTrace(config)
+    const live = cpu.run(25)
+    for (let i = 0; i <= 25; i++) {
+      const expected = i ? reference.run(1) : reference.snapshot()
+      const state = cpu.stateAt(i)
+      assert.deepEqual(state.registers, expected.registers)
+      assert.equal(state.cycles, expected.cycles)
+      assert.equal(state.step, cpu.memory(0, i).step)
+      if (i === 24) {
+        assert.equal(state.flags.Z, 1)
+        assert.ok(state.changedFlags.includes('Z'))
+        assert.ok(state.changed.includes(model === 'Z80' ? 'af' : 'x'))
+      }
+      state.registers.pc = -1
+      assert.equal(cpu.stateAt(i).registers.pc, expected.registers.pc)
+    }
+    assert.deepEqual(cpu.snapshot(), live)
+    assert.deepEqual(cpu.run(1), reference.run(1))
+    cpu.reset()
+    assert.equal(cpu.stateAt().step, 0)
+    assert.deepEqual(cpu.stateAt().changed, [])
+    assert.throws(() => cpu.stateAt(1))
+  })
+}
+
+test('oldest retained registers match the boundary after multiple wraps', () => {
+  const config = {model: 'W65C02', bytes: parseBytes('E8 80 FD')}
+  const cpu = createTrace(config)
+  const reference = createTrace(config)
+  cpu.run(200)
+  const boundary = reference.run(136)
+  assert.deepEqual(cpu.stateAt(136).registers, boundary.registers)
+  assert.equal(cpu.stateAt(136).cycles, boundary.cycles)
+  assert.deepEqual(cpu.stateAt(136).changed, [])
+  for (let i = 137; i <= 200; i++) assert.deepEqual(cpu.stateAt(i).registers, reference.run(1).registers)
+  for (const step of [135, 201, 140.5, '136', NaN]) assert.throws(() => cpu.stateAt(step))
+})
+
+test('stack pointer is a page-one address on both 6502s and a word on Z80', () => {
+  for (const model of ['W65C02', 'NMOS6502']) {
+    const cpu = createTrace({model, bytes: parseBytes('A2 00 9A 48')})
+    cpu.run(3)
+    assert.equal(cpu.stateAt(2).stack, 0x100)
+    assert.equal(cpu.stateAt(3).stack, 0x1ff)
+  }
+  const cpu = createTrace({model: 'Z80', bytes: parseBytes('31 02 40 C5')})
+  cpu.run(2)
+  assert.equal(cpu.stateAt(1).stack, 0x4002)
+  assert.equal(cpu.stateAt().stack, 0x4000)
+})
+
+test('status changes decode carry, sign and overflow for each processor', () => {
+  for (const model of ['W65C02', 'NMOS6502', 'Z80']) {
+    const z80 = model === 'Z80'
+    const cpu = createTrace({model, bytes: parseBytes(z80 ? '3E 7F C6 01 37' : 'A9 7F 69 01 38')})
+    cpu.run(3)
+    const state = cpu.stateAt(2)
+    assert.equal(state.flags[z80 ? 'S' : 'N'], 1)
+    assert.equal(state.flags[z80 ? 'P/V' : 'V'], 1)
+    assert.equal(state.flags.C, 0)
+    assert.equal(cpu.stateAt().flags.C, 1)
+    assert.ok(cpu.stateAt().changedFlags.includes('C'))
+  }
+})

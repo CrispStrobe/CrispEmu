@@ -48,10 +48,25 @@ final class Check: NSObject, WKNavigationDelegate {
             if (byte() !== '07') throw Error('live RAM ' + cpu)
             inspector.contentDocument.querySelector('tr[data-step="2"] button').click()
             if (byte() !== '08' || !field('dump').querySelector('.written.focus')) throw Error('memory step ' + cpu)
+            const regs = () => field('registers').textContent
+            if (!regs().includes('PC 0205') || !field('position').value.startsWith('Step 2 / 5'))
+                throw Error('selected CPU ' + cpu)
+            field('earlier').click()
+            if (!regs().includes('PC 0202') || byte() !== '00' ||
+                !field('registers').querySelector('.changed')) throw Error('earlier ' + cpu)
+            field('later').click()
+            if (!regs().includes('PC 0205') || byte() !== '08') throw Error('later ' + cpu)
+            field('follow').value = 'stack'
+            field('follow').dispatchEvent(new Event('change'))
+            if (field('location').value !== (cpu === 'Z80' ? '0000' : '01FD')) throw Error('stack ' + cpu)
+            field('follow').value = 'watch'
+            field('follow').dispatchEvent(new Event('change'))
             field('timeline').value = '0'
             field('timeline').dispatchEvent(new Event('input'))
+            if (!field('earlier').disabled || !regs().includes('PC 0200')) throw Error('initial CPU ' + cpu)
             if (byte() !== '00') throw Error('initial RAM ' + cpu)
             field('live').click()
+            if (!field('later').disabled || !field('live').disabled) throw Error('latest controls ' + cpu)
             if (byte() !== '07') throw Error('latest RAM ' + cpu)
             field('follow').value = 'pc'
             field('follow').dispatchEvent(new Event('change'))

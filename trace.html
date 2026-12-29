@@ -34,8 +34,9 @@
   #dump { font: .9rem/1.6 ui-monospace, monospace; overflow:auto; background:#1b2935; padding:.45rem }
   #dump div { white-space:pre }
   #dump span { padding:0 .22rem }
-  #dump .written { background:#8ce4bd; color:#10252c }
+  #registers .changed, #dump .written { background:#8ce4bd; color:#10252c }
   #dump .focus { outline:1px solid #ffc379 }
+  #registers span { display:inline-block }
   #memory-error { color:#ffb6a2 }
   @media(max-width:600px) { #dump { font-size:.8rem } #dump span { padding:0 .13rem } }
   #error { color:#ffb6a2 }
@@ -69,12 +70,15 @@
     <button id="next" aria-label="Next 64 bytes">→</button>
     <select id="follow" aria-label="Memory location">
       <option value="watch">Follow watch</option><option value="pc">Follow PC</option>
+      <option value="stack">Follow stack pointer</option>
       <option value="fixed">Fixed address</option>
     </select>
   </div>
   <div class="row">
     <output id="position"></output>
-    <input id="timeline" type="range" min="0" max="0" value="0" aria-label="Inspect memory after instruction">
+    <button id="earlier" aria-label="Previous instruction in history">−1</button>
+    <input id="timeline" type="range" min="0" max="0" value="0" aria-label="Inspect CPU and memory after instruction">
+    <button id="later" aria-label="Next instruction in history">+1</button>
     <button id="live">Latest</button>
   </div>
   <div id="memory-error" role="alert"></div>
@@ -86,7 +90,9 @@
   Editing the program or its addresses starts a fresh session on the next action.
   The example counts down at $4000. NMOS 6502 loops at $0208 until the limit or a breakpoint.
   Select a step number or drag the slider to inspect earlier memory. Green bytes were written at that step.
-  The outline marks the selected address. Registers and execution stay at the latest step.
+  The outline marks the selected address. Registers, flags and RAM follow the slider.
+  Green registers and flags changed at that step. Run and Step always continue from the latest state.
+  Follow stack pointer shows the address held in SP, including page 1 on the 6502.
   Save trace exports registers, the last 64 instructions and the displayed memory as JSON.
   This is flat 64 KiB RAM with no devices or firmware.
 </details>

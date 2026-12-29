@@ -32,6 +32,37 @@ export function createTrace({model, bytes, load = 0x200, start = load}) {
   const ram = new Uint8Array(65536)
   const names = model === 'Z80' ? ['pc', 'sp', 'af', 'bc', 'de', 'hl', 'ix', 'iy'] : ['pc', 'a', 'x', 'y', 's', 'p']
   let cpu, steps, history, writes, reason
+  // Keep the boundary before the oldest instruction as well as each result.
+  // Reuse register slots for long runs, copying only on read.
+  const states = Array.from({length: 65}, () => ({registers: {}}))
+  function capture() {
+    const slot = states[steps % states.length]
+    slot.cycles = cpu.cycles
+    for (const name of names) slot.registers[name] = cpu[name]
+  }
+
+  function stateAt(step = steps) {
+    const first = steps - history.length
+    if (!Number.isSafeInteger(step) || step < first || step > steps)
+      throw new RangeError('Choose a step from ' + first + ' to ' + steps)
+    const {registers, cycles} = states[step % states.length]
+    const previous = step > first ? states[(step - 1) % states.length].registers : null
+    const changed = previous ? names.filter(name => previous[name] !== registers[name]) : []
+    const flags = {}
+    const changedFlags = []
+    const z80 = model === 'Z80'
+    const status = z80 ? 'af' : 'p'
+    const labels = z80 ? ['C', 'N', 'P/V', null, 'H', null, 'Z', 'S'] :
+      ['C', 'Z', 'I', 'D', null, null, 'V', 'N']
+    labels.forEach((name, bit) => {
+      if (!name) return
+      flags[name] = (registers[status] >> bit) & 1
+      if (previous && ((registers[status] ^ previous[status]) & (1 << bit))) changedFlags.push(name)
+    })
+    const stack = z80 ? registers.sp : 0x100 | registers.s
+    return {step, cycles, registers: {...registers}, flags, changed, changedFlags, stack}
+  }
+
   const bus = {
     read: addr => ram[addr],
     write(addr, value) {
@@ -49,6 +80,7 @@ export function createTrace({model, bytes, load = 0x200, start = load}) {
     history = []
     steps = 0
     reason = 'ready'
+    capture()
     return snapshot()
   }
 
@@ -97,6 +129,7 @@ export function createTrace({model, bytes, load = 0x200, start = load}) {
         throw error
       }
       history[steps % 64] = {step: ++steps, pc, opcode, cycles: cpu.cycles - before, writes}
+      capture()
       if (cpu.halted || cpu.stopped) { reason = 'halted'; break }
       if (cpu.waiting) { reason = 'waiting'; break }
       if (watch !== undefined && writes.some(write => write.address === watch)) {
@@ -107,5 +140,5 @@ export function createTrace({model, bytes, load = 0x200, start = load}) {
     return snapshot()
   }
   reset()
-  return {reset, run, snapshot, memory, peek: addr => ram[address(addr)]}
+  return {reset, run, snapshot, stateAt, memory, peek: addr => ram[address(addr)]}
 }

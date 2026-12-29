@@ -4,16 +4,35 @@ import {address, createTrace, examples, parseBytes} from './trace.js'
 const get = id => document.getElementById(id)
 const hex = (n, width = 4) => n.toString(16).toUpperCase().padStart(width, '0')
 const optional = id => get(id).value.trim() || undefined
-let session, current, page, version = 0
+let session, current, page, selected, version = 0
 const timeline = get('timeline')
 const locationField = get('location')
 const follow = get('follow')
 
 function inspect(step = timeline.valueAsNumber) {
   if (!session || !current) return
-  const {steps, trace, registers} = current
+  const {steps, trace} = current
   timeline.value = step
-  get('position').value = 'RAM after ' + step + ' / ' + steps
+  selected = session.stateAt(step)
+  get('position').value = 'Step ' + step + ' / ' + steps + ' · ' + selected.cycles + ' cycles'
+  get('earlier').disabled = step === steps - trace.length
+  get('later').disabled = step === steps
+  const panel = get('registers')
+  panel.replaceChildren()
+  function show(values, changes, format) {
+    for (const [name, value] of Object.entries(values)) {
+      const field = document.createElement('span')
+      field.textContent = name.toUpperCase() + ' ' + format(value, name)
+      if (changes.includes(name)) {
+        field.className = 'changed'
+        field.title = 'Changed at step ' + step
+      }
+      panel.append(field, '  ')
+    }
+  }
+  show(selected.registers, selected.changed, (value, name) => hex(value, name.length === 1 ? 2 : 4))
+  panel.append('\n')
+  show(selected.flags, selected.changedFlags, String)
   get('live').disabled = step === steps
   for (const row of document.querySelectorAll('tbody tr')) {
     if (Number(row.dataset.step) === step) row.setAttribute('aria-current', 'step')
@@ -24,10 +43,8 @@ function inspect(step = timeline.valueAsNumber) {
   page = undefined
   try {
     if (follow.value === 'watch' && optional('watch')) locationField.value = hex(address(optional('watch')))
-    if (follow.value === 'pc') {
-      const pc = step === steps ? registers.pc : trace[trace.length - (steps - step)].pc
-      locationField.value = hex(pc)
-    }
+    if (follow.value === 'pc') locationField.value = hex(selected.registers.pc)
+    if (follow.value === 'stack') locationField.value = hex(selected.stack)
     page = session.memory(locationField.value.trim(), step)
   } catch (error) {
     get('memory-error').textContent = error.message
@@ -57,6 +74,8 @@ function inspect(step = timeline.valueAsNumber) {
 }
 
 timeline.oninput = () => inspect()
+get('earlier').onclick = () => inspect(selected.step - 1)
+get('later').onclick = () => inspect(selected.step + 1)
 get('live').onclick = () => inspect(current.steps)
 get('watch').oninput = follow.onchange = () => inspect()
 locationField.oninput = () => {
@@ -74,10 +93,8 @@ window.addEventListener('resize', () => inspect())
 
 function render(state) {
   current = state
-  const {reason, steps, cycles, registers, trace} = state
+  const {reason, steps, cycles, trace} = state
   get('status').textContent = reason + ' · ' + steps + ' instructions · ' + cycles + ' cycles'
-  get('registers').textContent = Object.entries(registers).map(([name, value]) =>
-    name.toUpperCase() + ' ' + hex(value, name.length === 1 ? 2 : 4)).join('  ')
   const body = document.querySelector('tbody')
   body.replaceChildren()
   for (const row of trace) {
@@ -102,7 +119,7 @@ function render(state) {
 
 function invalidate() {
   version++
-  session = current = page = null
+  session = current = page = selected = null
   get('memory').hidden = true
   get('save').disabled = true
   get('status').textContent = 'Ready to load'
@@ -157,7 +174,7 @@ get('file').onchange = async event => {
 get('save').onclick = () => {
   const link = document.createElement('a')
   link.download = 'trace-' + get('cpu').value + '.json'
-  link.href = URL.createObjectURL(new Blob([JSON.stringify({...current, memory: page}, null, 2)], {type: 'application/json'}))
+  link.href = URL.createObjectURL(new Blob([JSON.stringify({...current, selected, memory: page}, null, 2)], {type: 'application/json'}))
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
