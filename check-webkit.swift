@@ -94,7 +94,7 @@ final class Check: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
             document.body.append(frame)
             const get = id => frame.contentDocument?.getElementById(id)
             if (link.id === 'lab-link') {
-                await until(() => get('cpu')?.options.length >= 12, 'processor list')
+                await until(() => get('cpu')?.options.length >= 18, 'processor list')
                 // A background web view can throttle timers to seconds per poll.
                 const action = name => new Promise(resolve => {
                     const observer = new MutationObserver(() => {
@@ -110,13 +110,28 @@ final class Check: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
                     window.webkit.messageHandlers.progress.postMessage(id)
                     get('cpu').value = id
                     get('cpu').dispatchEvent(new Event('change'))
+                    const expected = id === 'cardiac' ? 'CARD  42' : ['microtronic','tms1600'].includes(id) ? '$0A' : '$2A'
                     await action('step')
                     if (!get('status').value.includes('1 step')) throw Error(id + ' step ' + get('error').textContent)
                     await action('run')
-                    if (!get('events').textContent.includes('$2A')) throw Error(id + ' output ' + get('error').textContent)
+                    if (!get('events').textContent.includes(expected)) throw Error(id + ' output ' + get('error').textContent)
                     await action('reset')
-                    if (!get('status').value.includes('0 steps') || get('events').textContent.includes('$2A'))
+                    if (!get('status').value.includes('0 steps') || get('events').textContent.includes(expected))
                         throw Error(id + ' reset ' + get('error').textContent)
+                }
+                for (const [id, bytes, input, output] of [
+                    ['cardiac', '004\n504\n900', '-31', 'CARD  -31'],
+                    ['microtronic', 'FF0 FE0 F00', 'B', 'OUT  $0B']
+                ]) {
+                    get('cpu').value = id
+                    get('cpu').dispatchEvent(new Event('change'))
+                    get('bytes').value = bytes
+                    await action('run')
+                    if (get('reply').hidden) throw Error(id + ' missing input')
+                    get('answer').value = input
+                    get('reply').requestSubmit()
+                    await until(() => !get('run').disabled, id + ' reply')
+                    if (!get('events').textContent.includes(output)) throw Error(id + ' reply output')
                 }
                 get('run').click()
                 get('stop').click()

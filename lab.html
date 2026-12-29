@@ -21,17 +21,19 @@ code{background:#1b2935;color:#bed1dc;padding:.3rem .6rem;border-radius:.35rem}b
 <div class="row">
 <label>Processor <select id="cpu"></select></label>
 <button id="example">Example</button>
-<label>Open binary <input type="file" id="file"></label>
+<label><span id="open-label">Open binary</span> <input type="file" id="file"></label>
 </div>
 <p id="hint"></p>
-<label>Program at address zero · hex bytes<textarea rows="2" id="bytes" spellcheck="false"></textarea></label>
+<label><span id="program-label">Program · hex bytes</span><textarea rows="2" id="bytes" spellcheck="false"></textarea></label>
 <div class="row">
 <button id="run">Run</button><button id="step">Step</button><button id="stop" disabled>Stop</button>
 <button id="reset">Reset</button><label>Limit <input type="number" value="100" min="1" max="10000" id="limit"></label>
 </div>
+<form hidden id="reply"><label><span id="prompt"></span> <input id="answer" required maxlength="4" size="5"></label>
+<button>Send and continue</button></form>
 <div role="alert" id="error"></div>
 <output id="status"></output>
-<h2>Registers · hex</h2><div id="registers"></div>
+<output id="panel"></output><h2 id="format">Registers · hex</h2><div id="registers"></div>
 <h2>Output · last 64 events</h2><pre id="events"></pre>
 <details><summary>How to use this lab</summary>
 Changing processor loads its example. Editing bytes discards execution state. Run continues for up to the selected number of steps. Stop discards the worker. Reset reloads the current program.

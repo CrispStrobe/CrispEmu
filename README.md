@@ -2,13 +2,13 @@
 
 [Run the demo](https://crispstrobe.github.io/CrispEmu/) · [Processor lab](https://crispstrobe.github.io/CrispEmu/lab.html) · [Instruction debugger](https://crispstrobe.github.io/CrispEmu/trace.html) · [CPU ROM runner](https://crispstrobe.github.io/CrispEmu/cpu-cores/demo/) · [386 PC](https://crispstrobe.github.io/CrispEmu/pc-emulator/player/)
 
-Compare a program on **W65C02, NMOS 6502 and Z80**, inspect the instructions that changed a byte, or boot a **functional 80386 AT**. The processor lab adds 8085, CDP1802, 8086, 8088, RV32IMA, 8051 and STC devices. CrispEmu runs in a browser and from the command line. The examples include their own small programs. No OS image or account is required.
+Compare a program on **W65C02, NMOS 6502 and Z80**, inspect the instructions that changed a byte, or boot a **functional 80386 AT**. The processor lab adds 8085, CDP1802, 8086, 8088, RV32IMA, 8051, STC devices and six trainer profiles. CrispEmu runs in a browser and from the command line. The examples include their own small programs. No OS image or account is required.
 
 Try **Instruction trace → Run** twice, then select step 2. RAM at $4000 goes back from 7 to 8. Choose **Latest** to return to the stopped CPU. In **386 PC**, start the built-in demo and send text over COM1 to see it echoed.
 
 ## Downloads
 
-[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-portable.zip) · [Mac Apple silicon](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.2.0)
+[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.3.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.3.0)
 
 The portable ZIP needs Node for the CLI or a local web server for the GUI. The Mac preview bundles Node. From its extracted directory, run `./crispemu gui` or `./crispemu countdown 8`. It is a terminal launcher with a browser interface and is unsigned. Use the source or portable build if macOS blocks it.
 
@@ -38,8 +38,9 @@ The first two commands print JSON. The PC command prints `386 demo ready` and ec
 ## Processor lab
 
 Open **Processor lab**, choose a processor and press **Run**. Every supplied
-program outputs 42 ($2A). Change the hex or open a raw binary to run your own
-program at address zero. Use **Step** for one instruction, **Reset** to reload
+program outputs 42 ($2A) or, on the two four-bit targets, 10 ($0A).
+The CPU selector shows each program format and its starting address.
+Open a binary or edit the example directly. Use **Step** for one instruction, **Reset** to reload
 the current bytes, and **Stop** to discard the running worker. The output log
 keeps the most recent 64 events. The lab accepts up to 10,000 steps per request.
 
@@ -133,24 +134,47 @@ console.log(cpu.stateAt(), cpu.memory('4000').bytes[0])
 
 For custom buses, import the [CPU cores](cpu-cores/README.md) directly from `./cpu-cores/index.js`. For the complete PC, use the [worker API](pc-emulator/README.md). To export only the workbench and 8-bit cores, run `node vendor.js ../cpu-bench`. Add `pc-emulator` as a second argument to include the PC and the processor lab. The destination must be new. The exporter checks both pinned inventories and emits SHA256SUMS.
 
-## Consume the verified packages from CrispWright
+## Trainer examples
 
-[CrispWright PR #3088](https://github.com/CrispStrobe/crispwright/pull/3088)
-adds offline directory support. In a checkout containing that change, set
-these paths to a full CrispEmu checkout or extracted portable ZIP.
+Choose **CARDIAC** and replace its example with these three lines.
 
-```sh
-export CW_PORTABLE_CPU_PACKAGE=/absolute/path/to/CrispEmu/cpu-cores
-export CW_PORTABLE_PC_PACKAGE=/absolute/path/to/CrispEmu/pc-emulator
-node scripts/verify-portable-cpu.mjs
-node scripts/verify-portable-pc.mjs
-node scripts/package-portable-players.mjs
+```text
+004
+504
+900
 ```
 
-These stage the three 8-bit CPU runners and functional 386 player. The
-additional processor lab is a separate consumer and has no CrispWright
-staging route yet. The two supplier directories retain their original
-inventories so both consumers can verify them independently.
+Press **Run**, enter a signed decimal card and choose **Send and continue**.
+The machine stores the card in cell 04, prints it and halts. Save the text
+as `cards.txt` to try the same program in the CLI.
+
+```sh
+node crispemu.js lab --cpu cardiac --listing cards.txt --input=-37
+node crispemu.js lab --cpu microtronic --hex "0F F0 0F E0 0F 00" --input B
+node crispemu.js lab --cpu mcs48
+node crispemu.js lab --cpu cp1
+node crispemu.js lab --cpu sbc6507
+node crispemu.js lab --cpu tms1600
+```
+
+For Microtronic enter `FF0 FE0 F00` in the GUI to echo a keypad digit.
+Use **Open listing** for a text file. Both listing readers support
+addresses and comments. The CLI accepts repeated `--input` arguments.
+In the session API call `session.input(value)` when the result is
+`waiting`, then call `session.run()` to continue. Binary and hex word
+images use two bytes per word, high byte first. CARDIAC starts at 01
+and uses signed words. Microtronic starts at 00 and uses 12-bit words.
+
+## Shared engines with CrispWright
+
+Both applications use cw-board and emu8051-stc. CrispWright owns its
+circuit, Controller and debugger sessions. CrispEmu provides a standalone
+CLI and GUI. [CrispWright PR #3088](https://github.com/CrispStrobe/crispwright/pull/3088)
+keeps the standalone players out of the application bundle.
+
+Check the trainer sources against the pinned cw-board commit with
+`node tools/check-trainers.mjs /path/to/cw-board`. Only the R6507 import
+path changes so the 6507 SBC shares the packaged W65C02 core.
 
 ## Builds and tests
 

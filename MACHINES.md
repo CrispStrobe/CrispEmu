@@ -12,6 +12,12 @@ A chip instruction set, a complete computer and an execution mode are separate p
 | 8086 and 8088 | Processor lab, CLI and session API | Real-mode raw programs on two functional boards. 8088 adds estimated timings with fallback counts. |
 | RV32IMA | Processor lab, CLI and session API | 64 KiB RAM and byte output at $10000000. No Linux boot profile. |
 | 8051 and STC12, STC15, STC89 | Processor lab, CLI and session API | WASM, P1 latch changes, instruction stepping. STC89C52 and STC89C52RC share part ID 2. |
+| Intel MCS-48 | Lab, CLI, session | 8049 core, 4 KiB address space, P1/P2 latch changes. |
+| Kosmos CP1 | Lab, CLI, session | 8049 firmware with 8155 and segment masks. Short images pad to 2048 bytes with $FF. Supply your own firmware to run a monitor. |
+| 6507 SBC | Lab, CLI, session | 6532 RIOT and a 13-bit address mask around W65C02. CMOS instruction behavior. ROMs shorter than 4 KiB start at $1000. |
+| TMS1600 | Lab, CLI, session | Up to 64 opcodes in LFSR execution order or a 4096-byte physical ROM. Identity output PLA and K held low. |
+| Busch Microtronic 2090 | Lab, CLI, session | Behavioral model with key input, display and four-bit output. Independent of the TMS1600 profile. |
+| CARDIAC | Lab, CLI, session | Decimal word listings, card input and output, signed accumulator and halt. |
 
 ## Next integrations from CrispWright
 
@@ -26,8 +32,8 @@ The [board source](https://github.com/CrispStrobe/cw-board/tree/480fa501/src) co
 | 8051 and STC variants | Test timers, UART and GPIO edges per part before exposing peripheral wiring. |
 | AVR, RP2040, STM32, ESP8266 | Keep their external engines separate. Verify peripheral access and license provenance per adapter before offering a download. |
 | RV32 | Add a UART, interrupts, virtual disks and a separate Linux machine. |
-| MCS-48 / 8049, TMS1600, CARDIAC | Separate the chip and teaching-machine APIs. Test CP1 keypad and display, Microtronic program I/O and CARDIAC cards without bundling unreviewed ROMs. |
-| 6507, 6809 and 68k | Assess the 6507 machine, 6809 trainer and 68k adapter individually. Check reset vectors, device access and upstream terms. |
+| MCS-48 / 8049, TMS1600, CARDIAC | Add CP1 keypad and front panel display, validate the native Microtronic monitor and connect external CARDIAC I/O. |
+| 6809 and 68k | Assess the 6809 trainer and 68k adapter individually. Check reset vectors, device access and upstream terms. |
 | KIM-1, Spectrum, CP/M | Add profiles around the 6502 and Z80 cores with monitor, display and keyboard or serial tests. Keep media optional. |
 | MakeCode Arcade | Separate game runtime or board profile. Require a reproducible build, working screen, buttons, sound and restart. It is not a CPU instruction set. |
 

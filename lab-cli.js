@@ -9,7 +9,7 @@ async function read(path) {
   const file = await open(path)
   try {
     const stat = await file.stat()
-    if (!stat.isFile() || !stat.size || stat.size > 65536) throw Error('Expected a binary of 1–65536 bytes')
+    if (!stat.isFile() || !stat.size || stat.size > 65536) throw Error('Expected a file of 1–65536 bytes')
     const bytes = new Uint8Array(stat.size)
     let offset = 0
     while (offset < stat.size) {
@@ -24,17 +24,19 @@ async function read(path) {
 async function main() {
   const {values, positionals} = parseArgs({allowPositionals: true, options: {
     cpu: {type: 'string', default: 'i8085'}, steps: {type: 'string', default: '100'},
-    hex: {type: 'string'}, help: {type: 'boolean'}
+    listing: {type: 'string'}, input: {type: 'string', multiple: true}, hex: {type: 'string'}, help: {type: 'boolean'}
   }})
   if (values.help) {
-    console.log('crispemu lab [--cpu ID] [--steps 1-10000] [--hex "bytes" | binary]\n' + Object.keys(profiles).join(' '))
+    console.log('crispemu lab [--cpu ID] [--steps 1-10000] [--input VALUE]... [--listing FILE | --hex "bytes" | binary]\n' + Object.keys(profiles).join(' '))
     return
   }
   const id = values.cpu.toLowerCase()
   if (!Object.hasOwn(profiles, id)) throw Error('Unknown processor. Try lab --help')
-  if (positionals.length > 1 || (positionals.length && values.hex !== undefined)) throw Error('Choose one program')
-  const bytes = positionals.length ? await read(positionals[0]) : parseBytes(values.hex ?? profiles[id][1])
-  const worker = new Worker(new URL(import.meta.url), {workerData: {id, bytes, limit: Number(values.steps)}})
+  if (positionals.length + Number(values.hex !== undefined) + Number(values.listing !== undefined) > 1) throw Error('Choose one program')
+  const bytes = values.listing !== undefined ?
+    new TextDecoder('utf-8', {fatal: true}).decode(await read(values.listing)) :
+    positionals.length ? await read(positionals[0]) : parseBytes(values.hex ?? profiles[id][1])
+  const worker = new Worker(new URL(import.meta.url), {workerData: {id, bytes, inputs: values.input || [], limit: Number(values.steps)}})
   const timeout = setTimeout(() => {
     worker.terminate()
     console.error('Instruction deadline exceeded')
@@ -50,5 +52,11 @@ async function main() {
 
 if (parentPort) {
   const session = await createLab(workerData.id, workerData.bytes)
-  parentPort.postMessage(session.run(workerData.limit))
+  let state = session.run(workerData.limit)
+  for (const value of workerData.inputs) {
+    if (state.steps >= workerData.limit) throw Error('Step limit reached before input')
+    session.input(value)
+    state = session.run(workerData.limit - state.steps)
+  }
+  parentPort.postMessage(state)
 } else await main()

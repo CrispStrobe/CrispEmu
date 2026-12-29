@@ -29,3 +29,23 @@ test('loopback GUI serves the players and WASM without exposing project files', 
     assert.equal((await fetch(url + path)).status, 404)
   await assert.rejects(serve(-1))
 })
+
+test('local GUI serves the trainer adapter and its dependency graph', async t => {
+  const server = await serve(0)
+  t.after(() => server.close())
+  const base = 'http://127.0.0.1:' + server.address().port + '/'
+  const visited = new Set()
+  async function visit(url) {
+    if (visited.has(url)) return
+    visited.add(url)
+    const result = await fetch(url)
+    assert.equal(result.status, 200, url)
+    assert.match(result.headers.get('content-type'), /javascript/)
+    for (const [, path] of (await result.text()).matchAll(/(?:from\s+|import\()['"](\.[^'"]+\.js)['"]/g)) {
+      await visit(new URL(path, url).href)
+    }
+  }
+  await visit(base + 'trainers.js')
+  assert.ok(visited.has(base + 'cpu-cores/src/w65c02.js'))
+  assert.ok(visited.has(base + 'engines/trainers/i8155.js'))
+})

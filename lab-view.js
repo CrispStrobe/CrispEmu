@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import {profiles} from './lab.js'
+import {listings} from './trainers.js'
 import {parseBytes} from './trace.js'
 
 const get = id => document.getElementById(id)
@@ -7,6 +8,7 @@ const cpu = get('cpu'), bytes = get('bytes')
 const hex = n => n.toString(16).toUpperCase().padStart(2, '0')
 let worker, timer, version = 0
 function busy(on) {
+  get('reply').hidden = true
   get('step').disabled = get('run').disabled = on
   get('stop').disabled = !on
   if (!on) clearTimeout(timer)
@@ -17,6 +19,7 @@ function clear(message = 'Ready') {
   worker = null
   busy(false)
   get('registers').replaceChildren()
+  get('panel').value = ''
   get('status').value = message
   get('events').textContent = get('error').textContent = ''
 }
@@ -28,6 +31,15 @@ function show(state) {
   busy(false)
   if (state.error) return fail(state.error)
   get('error').textContent = state.fault || ''
+  const decimal = state.id === 'cardiac'
+  get('format').textContent = 'Registers · ' + (decimal ? 'decimal' : 'hex')
+  get('panel').value = state.display || (state.segments ? 'Segment masks · ' + state.segments.map(hex).join(' ') : '')
+  if (state.reason === 'waiting' && ['cardiac', 'microtronic'].includes(state.id)) {
+    get('prompt').textContent = decimal ? 'Input card (−999 to 999)' : 'Key (0–F)'
+    get('reply').hidden = false
+    get('answer').value = ''
+    get('answer').focus()
+  }
   const stats = [state.reason, state.steps === 1 ? '1 step' : state.steps + ' steps']
   if (state.cycles != null) stats.push(state.cycles + ' cycles')
   if (state.retired != null) stats.push(state.retired + ' retired')
@@ -39,22 +51,22 @@ function show(state) {
     if (typeof value !== 'number') continue
     const code = document.createElement('code')
     const b = document.createElement('b')
-    b.textContent = hex(value)
+    b.textContent = decimal ? value : hex(value)
     code.append(name.toUpperCase() + ' ', b)
     get('registers').append(code)
   }
   const out = get('events')
-  out.textContent = state.events.map(e => '#' + e.step + '  ' + e.port + '  $' + hex(e.value) + '  (' + e.value + ')').join('\n') || 'No output yet'
+  out.textContent = state.events.map(e => '#' + e.step + '  ' + e.port + (decimal ? '  ' + e.value : '  $' + hex(e.value) + '  (' + e.value + ')')).join('\n') || 'No output yet'
   out.scrollTop = out.scrollHeight
 }
-function execute(limit) {
+function execute(limit, input) {
   version++
   try {
     if (!Number.isInteger(limit) || limit < 0 || limit > 10000) throw Error('Choose 1–10000 steps')
-    const message = {limit}
+    const message = {limit, input}
     if (!worker) {
       message.id = cpu.value
-      message.bytes = parseBytes(bytes.value)
+      message.bytes = listings[cpu.value] ? bytes.value : parseBytes(bytes.value)
       const active = worker = new Worker(new URL('./lab-worker.js', import.meta.url))
       active.onmessage = event => { if (worker === active) show(event.data) }
       active.onerror = event => { if (worker === active) fail(event.message || 'Worker failed') }
@@ -68,7 +80,11 @@ function execute(limit) {
 function example() {
   clear()
   const [, program, hint] = profiles[cpu.value]
-  bytes.value = program
+  const listing = listings[cpu.value]
+  get('program-label').textContent = listing ? 'Program listing' : 'Program · hex bytes'
+  get('open-label').textContent = listing ? 'Open listing' : 'Open binary'
+  bytes.rows = listing ? 5 : 2
+  bytes.value = listing || program
   get('hint').textContent = hint
 }
 for (const [id, [label]] of Object.entries(profiles)) cpu.add(new Option(label, id))
@@ -76,6 +92,10 @@ const requested = location.hash.slice(1).toLowerCase()
 cpu.value = Object.hasOwn(profiles, requested) ? requested : 'i8085'
 cpu.onchange = get('example').onclick = example
 bytes.oninput = () => clear()
+get('reply').onsubmit = event => {
+  event.preventDefault()
+  execute(get('limit').valueAsNumber, get('answer').value)
+}
 get('run').onclick = () => execute(get('limit').valueAsNumber || NaN)
 get('step').onclick = () => execute(1)
 get('stop').onclick = () => clear('Stopped')
@@ -87,11 +107,11 @@ get('file').onchange = async event => {
   clear('Reading…')
   const ticket = version
   try {
-    if (!file.size || file.size > 65536) throw Error('Choose a binary of 1–65536 bytes')
+    if (!file.size || file.size > 65536) throw Error('Choose a file of 1–65536 bytes')
     const data = new Uint8Array(await file.arrayBuffer())
     if (ticket !== version) return
     if (data.length !== file.size) throw Error('Incomplete read')
-    bytes.value = Array.from(data, hex).join(' ')
+    bytes.value = listings[cpu.value] ? new TextDecoder('utf-8', {fatal: true}).decode(data) : Array.from(data, hex).join(' ')
     clear()
   } catch (error) { if (ticket === version) fail(error.message) }
 }

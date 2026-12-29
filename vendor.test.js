@@ -68,8 +68,16 @@ test('complete export carries every inventoried file and boots the 386 CLI', asy
   for (const id of Object.keys(profiles)) {
     const result = JSON.parse(run(target, 'crispemu.js', 'lab', '--cpu', id, '--steps', '8'))
     assert.equal(result.id, id)
-    assert.ok(result.events.some(e => e.value === 42), id)
+    assert.ok(result.events.some(e => e.value === (['tms1600', 'microtronic'].includes(id) ? 10 : 42)), id)
   }
+  await writeFile(join(root, 'cards.txt'), '004\n504\n900')
+  const cards = JSON.parse(run(target, 'crispemu.js', 'lab', '--cpu', 'cardiac',
+    '--listing', '../cards.txt', '--input=-29'))
+  assert.equal(cards.events[0].value, -29)
+  assert.equal(cards.reason, 'halted')
+  const keys = JSON.parse(run(target, 'crispemu.js', 'lab', '--cpu', 'microtronic',
+    '--hex', '0F F0 0F E0 0F 00', '--input', 'D'))
+  assert.equal(keys.events[0].value, 13)
   assert.equal(run(target, 'pc-emulator/scripts/pc-run.mjs', '--demo', '--guest-ms', '8',
     '--serial-in', '4:88'), '386 demo ready\r\nX')
 })

@@ -17,7 +17,7 @@ const types = new Map(Object.entries({
 
 export async function serve(port = 8000) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw Error('Expected port 0–65535')
-  const files = new Set(['index.html', 'trace.html', 'view.js', 'countdown.js', 'trace.js', 'trace-view.js', 'LICENSE', 'lab.html', 'lab.js', 'lab-worker.js', 'lab-view.js'])
+  const files = new Set(['index.html', 'trace.html', 'view.js', 'countdown.js', 'trace.js', 'trace-view.js', 'LICENSE', 'lab.html', 'lab.js', 'lab-worker.js', 'lab-view.js', 'trainers.js'])
   for (const dir of ['cpu-cores', 'pc-emulator', 'engines']) {
     let list
     try { list = await readFile(new URL(dir + '/SHA256SUMS', import.meta.url), 'utf8') }

@@ -14,3 +14,11 @@ https://github.com/CrispStrobe/emu8051-stc/tree/b3d28a7a45d5a49ca14e702f75f9f49d
 See stc/LICENSE-8051 for MIT terms and stc/LICENSE-EMSCRIPTEN for the
 Emscripten runtime notices. The package.json marks the upstream JS as
 CommonJS for Node. Web workers load the same file as a classic script.
+
+The trainers directory uses the same cw-board revision 480fa501 above.
+The CARDIAC, Microtronic, TMS1600, MCS-48, CP1, 8155 and CP2 modules
+include MIT headers and use LICENSE-MIT. The three 6507 SBC modules
+(m6507-machine.js, m6532.js and r6507.js) use the upstream MPL-2.0
+default. Only r6507.js has a changed import path to reuse the existing
+cpu-cores/src/w65c02.js module. CP1 profile metadata identifies ROMs.
+No monitor firmware is bundled with the CP1 profile.
