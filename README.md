@@ -19,6 +19,31 @@ The CLI defaults to 8, prints one JSON array and exits nonzero on invalid input.
 
 For 8, expect 25 instructions and writes from 8 through 1 on each core. Both 6502 variants take 73 cycles and the Z80 takes 234. These are guest timings, independent of host speed.
 
+## Trace a program
+
+Open **Instruction trace**, choose a CPU and load a raw binary or paste hex
+bytes. Load and Start are hexadecimal, with Start defaulting to Load.
+The flat 64 KiB memory has no mapped devices. Choose Example after changing
+the CPU to replace the current bytes with the matching countdown program.
+
+- **Run** stops before the breakpoint or after a write to the watch address.
+  Clear either field to disable that stop. **Step** crosses a breakpoint.
+- **Reset** restores the original memory and registers. Editing the bytes,
+  addresses or CPU also starts a fresh session. The limit is per run.
+- **Save trace** exports a JSON snapshot with the last 64 instructions,
+  opcodes, cycle deltas, and memory writes including old and new values.
+
+The CLI uses the same engine. Omitting the file selects a demo.
+
+```sh
+node trace-cli.js --cpu W65C02 --watch 4000
+node trace-cli.js --cpu NMOS6502 --break 0208
+node trace-cli.js --cpu Z80 --load 8000 --steps 200 program.bin
+```
+
+The example writes 8 at $4000 on the second instruction. The NMOS example
+loops at $0208. The W65C02 and Z80 examples halt after the last write.
+
 ## Export a standalone folder
 
 Use the CPU 0.4.1 and optional functional PC 0.36.12 archives built from

@@ -27,6 +27,27 @@ final class Check: NSObject, WKNavigationDelegate {
         cursor.dispatchEvent(new Event('input'))
         if (!rows().every(row => row.cells[1].textContent === '37' && row.cells[3].textContent === '1'))
             throw Error('last write or steps differ')
+        const inspector = document.createElement('iframe')
+        inspector.src = document.querySelector('#trace-link').href
+        document.body.append(inspector)
+        const field = id => inspector.contentDocument?.getElementById(id)
+        await until(() => field('status')?.textContent.includes('ready'), 'trace startup')
+        for (const cpu of ['W65C02', 'NMOS6502', 'Z80']) {
+            field('cpu').value = cpu
+            field('demo').click()
+            field('break').value = '0202'
+            field('run').click()
+            if (!field('status').textContent.startsWith('breakpoint')) throw Error('break ' + cpu)
+            field('step').click()
+            if (!inspector.contentDocument.querySelector('tbody').textContent.includes('$4000 00 → 08'))
+                throw Error('step ' + cpu)
+            field('break').value = ''
+            field('run').click()
+            if (!field('status').textContent.startsWith('write')) throw Error('watch ' + cpu)
+            field('reset').click()
+            if (inspector.contentDocument.querySelector('tbody').rows.length) throw Error('reset ' + cpu)
+        }
+        inspector.remove()
         const links = [...document.querySelectorAll('nav a')]
         if (!links.length) throw Error('no runners linked')
         for (const link of links) {

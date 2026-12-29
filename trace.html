@@ -1,0 +1,67 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Instruction trace · CPU bench</title>
+<style>
+  * { box-sizing:border-box }
+  :root { background:#111920; color:#f0f3f5; font:1rem/1.5 system-ui }
+  body { max-width:52rem; margin:3vh auto; padding:0 1rem }
+  a, strong, output { color:#8ce4bd }
+  h1 { margin:.25rem 0; font-size:1.55rem }
+  .row { display:flex; flex-wrap:wrap; gap:.6rem; align-items:center; margin:.7rem 0 }
+  label, summary, th { color:#bed1dc; font-size:.9rem }
+  input, select, button, textarea { font:inherit; border:1px solid #536674; padding:.4rem; border-radius:.4rem; color:inherit; background:#1b2935 }
+  input { width:5rem }
+  input[type=file] { width:16rem; max-width:100% }
+  input[type=number] { width:6rem }
+  textarea, pre, table, input[type=text] { font-family:ui-monospace, monospace }
+  textarea { display:block; width:100%; min-height:4rem }
+  button { cursor:pointer }
+  #run { background:#8ce4bd; color:#10252c; font-weight:bold }
+  button:disabled { opacity:.48; cursor:default }
+  pre { background:#1b2935; padding:.6rem; white-space:pre-wrap; border-radius:.4rem; margin:.4rem 0 }
+  #scroll { overflow:auto; max-height:40vh }
+  table { width:100%; font-size:.9rem; border-collapse:collapse; text-align:left }
+  td, th { padding:.28rem .5rem; border-bottom:1px solid #354450 }
+  th { position:sticky; top:0; background:#111920 }
+  tbody tr:last-child { background:#20433e }
+  #error { color:#ffb6a2 }
+</style>
+<a href="./index.html">← CPU bench</a>
+<h1>Instruction trace</h1>
+<div class="row">
+  <select id="cpu" aria-label="Processor"><option>W65C02</option><option>NMOS6502</option><option>Z80</option></select>
+  <button id="demo">Example</button>
+  <label>Open binary <input type="file" id="file"></label>
+</div>
+<label>Program · hex bytes<textarea spellcheck="false" id="bytes"></textarea></label>
+<div class="row">
+  <label>Load $ <input type="text" id="load" value="0200"></label>
+  <label>Start $ <input type="text" id="start" placeholder="Load"></label>
+  <label>Break $ <input type="text" id="break"></label>
+  <label>Watch $ <input type="text" id="watch" value="4000"></label>
+</div>
+<div class="row">
+  <button id="run">Run</button><button id="step">Step</button><button id="reset">Reset</button>
+  <label>Limit <input type="number" id="limit" min="1" max="10000" value="1000"></label>
+  <button id="save">Save trace</button>
+</div>
+<div id="error" role="alert"></div>
+<output id="status"></output>
+<pre id="registers"></pre>
+<details><summary>How to trace a program</summary>
+  Addresses and bytes are hexadecimal. Run stops before the breakpoint or after a write to the watched address.
+  Step crosses a breakpoint. Clear Watch to run without stopping at each write.
+  Editing the program or its addresses starts a fresh session on the next action.
+  The example counts down at $4000. NMOS 6502 loops at $0208 until the limit or a breakpoint.
+  Save trace exports registers and the last 64 instructions as JSON.
+  This is flat 64 KiB RAM with no devices or firmware.
+</details>
+<div id="scroll"><table><thead><tr><th>Step</th><th>PC</th><th>Op</th><th>Cycles</th><th>Writes</th></tr></thead><tbody></tbody></table></div>
+<script type="importmap">
+{"imports":{"@crispstrobe/cpu-cores":"./node_modules/@crispstrobe/cpu-cores/index.js"}}
+</script>
+<script type="module" src="./trace-view.js"></script>
+</html>
