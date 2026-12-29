@@ -39,8 +39,14 @@ async function make8051(id, bytes, emit) {
   const flash = id === '8051' ? 65536 : e._emu_get_flash_size()
   if (bytes.length > flash) throw Error('Program exceeds ' + flash + ' bytes of flash')
   const text = intelHex(bytes)
-  if (e.ccall('emu_load_hex', 'number', ['string', 'number'], [text, text.length]) !== 0)
-    throw Error('8051 program load failed')
+  // ccall places string arguments on the WASM stack. A full-size Intel HEX
+  // image is larger than that stack, so use a temporary heap allocation.
+  const ptr = e._malloc(text.length + 1)
+  if (!ptr) throw Error('Cannot allocate 8051 program buffer')
+  try {
+    e.stringToUTF8(text, ptr, text.length + 1)
+    if (e._emu_load_hex(ptr, text.length) !== 0) throw Error('8051 program load failed')
+  } finally { e._free(ptr) }
   let cycles = 0
   return {
     step() {

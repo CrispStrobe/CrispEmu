@@ -54,3 +54,14 @@ test('outputs are bounded across repeated runs', async () => {
   assert.equal(result.events.length, 64)
   assert.equal(result.events.at(-1).step, 257)
 })
+
+test('full-size 8051 and STC images can execute the last instruction in flash', async () => {
+  for (const [id, length] of [['8051', 65536], ['stc12c5a60s2', 61440], ['stc89c52', 8192]]) {
+    const bytes = new Uint8Array(length)
+    const target = length - 3
+    bytes.set([0x02, target >> 8, target & 255]) // LJMP
+    bytes.set([0x75, 0x90, 0x37], target) // MOV P1,#55
+    const session = await createLab(id, bytes)
+    assert.equal(session.run(2).registers.p1, 55, id)
+  }
+})
