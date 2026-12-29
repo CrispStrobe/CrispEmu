@@ -8,7 +8,7 @@ import {join} from 'node:path'
 import {test} from 'node:test'
 import {exportBench} from './vendor.js'
 
-const pc = process.env.CW_PORTABLE_PC_PACKAGE
+const pc = process.env.CW_PORTABLE_PC_PACKAGE || join(import.meta.dirname, 'pc-emulator')
 const run = (cwd, ...args) => execFileSync(process.execPath, args, {cwd, encoding: 'utf8', timeout: 30000})
 
 test('relocated CPU bench and ROM CLI run offline without node_modules', async t => {
@@ -52,7 +52,7 @@ test('relocated CPU bench and ROM CLI run offline without node_modules', async t
   await assert.rejects(exportBench(target, {cpu}), /Unexpected package inventory/)
 })
 
-if (pc) test('complete export carries every inventoried file and boots the 386 CLI', async t => {
+test('complete export carries every inventoried file and boots the 386 CLI', async t => {
   const root = await mkdtemp(join(tmpdir(), 'bench-'))
   t.after(() => rm(root, {recursive: true, force: true}))
   const target = join(root, 'all')

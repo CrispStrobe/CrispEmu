@@ -1,0 +1,57 @@
+name: Build portable and desktop packages
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Optional single target, e.g. darwin-arm64 (blank builds all)
+        type: string
+        required: false
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - run: npm --offline test
+      - name: Cross-compile launchers and package pinned runtimes
+        env:
+          TARGET: ${{ inputs.target }}
+        run: python3 tools/release.py --target "$TARGET"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CrispEmu
+          path: dist/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
+  publish:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: CrispEmu
+          path: dist
+      - name: Prepare release for review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes dist/*

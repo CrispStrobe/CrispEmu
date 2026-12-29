@@ -1,20 +1,37 @@
-# Countdown CPU bench
+# CrispEmu
 
-A standalone consumer of `@crispstrobe/cpu-cores` 0.4.1. The CLI and static page share one ES module and need no other npm packages, build tools or network access. Supply the packed tarball locally.
+[Run the demo](https://crispstrobe.github.io/CrispEmu/) · [Instruction debugger](https://crispstrobe.github.io/CrispEmu/trace.html) · [CPU ROM runner](https://crispstrobe.github.io/CrispEmu/cpu-cores/demo/) · [386 PC](https://crispstrobe.github.io/CrispEmu/pc-emulator/player/)
 
-## Run offline
+Compare a program on **W65C02, NMOS 6502 and Z80**, inspect the instructions that changed a byte, or boot a **functional 80386 AT**. CrispEmu runs in a browser and from the command line. The examples include their own small programs. No OS image or account is required.
 
-From this directory with modern Node and npm, substitute your tarball path below.
+Try **Instruction trace → Run** twice, then select step 2. RAM at $4000 goes back from 7 to 8. Choose **Latest** to return to the stopped CPU. In **386 PC**, start the built-in demo and send text over COM1 to see it echoed.
+
+## Run locally
+
+Download the [source ZIP](https://github.com/CrispStrobe/CrispEmu/archive/refs/heads/main.zip) and extract it, or use Git. With Node.js 22.16 or later, no package installation or build is required.
 
 ```sh
-npm install --offline --ignore-scripts --no-save --no-audit --no-fund /path/to/crispstrobe-cpu-cores-0.4.1.tgz
-node smoke.js
-node cli.js 8
-python3 -m http.server 8000 --bind 127.0.0.1
+git clone https://github.com/CrispStrobe/CrispEmu.git
+cd CrispEmu
+node crispemu.js gui
 ```
 
-Open [the bench](http://127.0.0.1:8000/) in a browser with import maps. The local server exposes the project directory on loopback. Stop it with Ctrl+C. Pick a starting byte from 1 through 255 and press **Run all**. Move the slider to inspect each write in decimal and binary. Steps and cycles are totals for the whole run.
+Open [127.0.0.1:8000](http://127.0.0.1:8000/) and stop the server with Ctrl+C. Use `gui 0` for an available port. Use HTTP so the browser can load modules, workers and WebAssembly. Once downloaded, the workbench can run offline.
 
+## CLI
+
+```sh
+node crispemu.js countdown 8
+node crispemu.js trace --cpu Z80 --memory 4000 --at 2
+node crispemu.js rom --help
+node crispemu.js pc --demo --guest-ms 8 --serial-in 4:88
+```
+
+The first two commands print JSON. The PC command prints `386 demo ready` and echoes `X`. See [PC options](pc-emulator/README.md) for BIOS, disks, keyboard, video capture and experimental WASM execution. Supply your own guest media. The PC player is separate from the 8-bit debugger.
+
+## Countdown
+
+Choose a starting byte from 1 through 255 and press **Run all**. Move the slider to inspect each write in decimal and binary.
 The CLI defaults to 8, prints one JSON array and exits nonzero on invalid input. Each model gets fresh 64 KiB RAM and starts directly at $0200. Two instruction encodings implement the same loop. Each writes the counter to $4000, decrements it and branches until zero. The host stops at $0208 and enforces a limit of 1 + 3 × count instructions.
 
 For 8, expect 25 instructions and writes from 8 through 1 on each core. Both 6502 variants take 73 cycles and the Z80 takes 234. These are guest timings, independent of host speed.
@@ -64,35 +81,35 @@ flags, stack address, changes and cumulative cycles. Top-level registers and
 cycles always describe the final execution state. The same inspection is
 available to embedders through `session.stateAt(step)`.
 
-## Export a standalone folder
+## Embed or vendor
 
-Use the CPU 0.4.1 and optional functional PC 0.36.12 archives built from
-[cw-board 803521f5](https://github.com/CrispStrobe/cw-board/commit/803521f57f8afc0df9914810d8ebcf356425d839).
-The exporter checks pinned inventories before writing. It refuses to overwrite
-an existing directory and copies only listed supplier files. The exported
-folder includes source, licenses, command-line tools and a browser entry point.
-It requires no package installation after relocation. The CLI needs Node 22+
-and the GUI needs an HTTP server that serves ES modules and WASM locally.
+```js
+import {createTrace, examples, parseBytes} from './trace.js'
 
-For the CPU bench and ROM runner alone use `node vendor.js ../cpu-bench`.
-For both players use the unpacked PC package directory as well.
-
-```sh
-export CW_PORTABLE_PC_PACKAGE=/absolute/path/to/pc-emulator
-npm test
-node vendor.js ../complete-bench "$CW_PORTABLE_PC_PACKAGE"
-cd ../complete-bench
-node cli.js 8
-node pc-emulator/scripts/pc-run.mjs --demo --guest-ms 8 --serial-in 4:88
-python3 -m http.server 8000 --bind 127.0.0.1
+const cpu = createTrace({model: 'Z80', bytes: parseBytes(examples.Z80)})
+cpu.run(100, {watch: '4000'})
+console.log(cpu.stateAt(), cpu.memory('4000').bytes[0])
 ```
 
-Open [the exported bench](http://127.0.0.1:8000/) to use the linked players.
-On macOS, run `swift check-webkit.swift http://127.0.0.1:8000/` from the pilot
-checkout in another terminal for a windowless GUI check. This exercises
-the countdown, ROM demos, memory inspection and reset, plus PC serial echo
-and pause if the PC is included. Stop the local server with Ctrl+C.
+For custom buses, import the [CPU cores](cpu-cores/README.md) directly from `./cpu-cores/index.js`. For the complete PC, use the [worker API](pc-emulator/README.md). To export only the workbench and 8-bit cores, run `node vendor.js ../cpu-bench`. Add `pc-emulator` as a second argument to include the PC. The destination must be new. The exporter checks both pinned inventories and emits SHA256SUMS.
 
-## License
+## Builds and tests
 
-The pilot code is under [MPL-2.0](LICENSE). The CPU package is a separate dependency. This repository contains no CPU implementations or tarballs.
+Run `npm --offline test` from the checkout. On macOS, with the GUI server running, `swift check-webkit.swift http://127.0.0.1:8000/` exercises a windowless WebKit session.
+
+The [build workflow](.github/workflows/release.yml) is manual or triggered by a version tag. It builds a portable ZIP and cross-compiles a small Go launcher. Each desktop archive contains the emulator source and a matching Node runtime. Extract the entire folder and run `./crispemu gui` or `.\\crispemu.exe gui` on Windows. The GUI uses your browser. The desktop packages are unsigned. The JS cores run on Node, and the optional 386 WASM modules ship with their C sources.
+
+| Build target | Architectures |
+| --- | --- |
+| macOS | Apple silicon, Intel x64 |
+| Windows | x64, ARM64 |
+| Linux | x64, ARM64, ppc64le, s390x, x64 musl |
+| Portable | Browser or Node.js with the source files |
+
+Cross-compilation alone does not establish runtime compatibility. The workflow smoke-tests the Linux x64 package. Other architectures need native qualification, especially big-endian s390x. For a local build use Python 3.11+, Go 1.25, curl and Node on macOS or Linux. Run `python3 tools/release.py --target darwin-arm64` with no existing dist directory. Omit the target for all archives. Runtime downloads are pinned in [node-sums.txt](tools/node-sums.txt).
+
+## Scope and licenses
+
+See [supported machines and expansion plan](MACHINES.md). CrispEmu is an independent consumer of [cw-board at 803521f5](https://github.com/CrispStrobe/cw-board/commit/803521f57f8afc0df9914810d8ebcf356425d839). Fixes to the cores belong upstream.
+
+The workbench uses [MPL-2.0](LICENSE). The vendored [CPU 0.4.1](cpu-cores/NOTICE.md) and [PC 0.36.12](pc-emulator/NOTICE.md) packages retain their MPL and MIT texts and file-specific notices. Keep these with redistributed copies. Desktop builds include the Go and Node runtime license texts.

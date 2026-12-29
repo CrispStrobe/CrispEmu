@@ -3,7 +3,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Countdown • CPU bench</title>
+<title>CrispEmu · CPU workbench</title>
 <style>
   :root { background:#111920; color:#f0f3f5; font:1rem/1.5 system-ui }
   body { max-width:42rem; margin:8vh auto; padding:0 1rem }
@@ -21,10 +21,11 @@
   #bits span { flex:1; text-align:center; background:#283945; padding:.6em 0; border-radius:.3rem }
   #bits .on { background:#8ce4bd; color:#10252c }
 </style>
-<strong>CPU BENCH / $4000</strong>
+<strong>CrispEmu / CPU workbench</strong>
 <h1>Countdown</h1>
+<nav><a href="./cpu-cores/demo/index.html">CPU ROM runner</a> · <a href="./pc-emulator/player/index.html">386 PC player</a></nav>
 <a id="trace-link" href="./trace.html">Instruction trace →</a>
-<p>Three CPUs count down to one. Compare guest cycles and scrub through the bytes written to the output port.</p>
+<p>Three CPUs count down to one. Compare guest cycles and scrub through the bytes written to RAM at $4000.</p>
 <form>
   <label>Start <input id="count" type="number" min="1" max="255" required value="8"></label>
   <button>Run all</button>
@@ -37,8 +38,7 @@
 <label for="cursor">Write <output id="position"></output></label>
 <input type="range" min="1" max="8" value="1" id="cursor">
 <div id="bits"></div>
-<script type="importmap">
-{"imports":{"@crispstrobe/cpu-cores":"./node_modules/@crispstrobe/cpu-cores/index.js"}}
-</script>
+
+<p><a href="https://github.com/CrispStrobe/CrispEmu">Source and CLI</a> · <a href="./LICENSE">MPL 2.0</a> · <a href="./cpu-cores/NOTICE.md">CPU notices</a> · <a href="./pc-emulator/NOTICE.md">PC notices</a></p>
 <script type="module" src="./view.js"></script>
 </html>

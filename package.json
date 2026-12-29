@@ -1,14 +1,15 @@
 {
-  "name": "cw-emulator-pilot",
+  "name": "crispemu",
+  "version": "0.1.0",
   "private": true,
+  "description": "Portable CPU workbench and functional 386 PC",
   "license": "MPL-2.0",
   "type": "module",
+  "engines": {"node": ">=22.16"},
+  "bin": {"crispemu": "./crispemu.js"},
   "scripts": {
-    "start": "node cli.js",
-    "test": "node smoke.js && node --test --test-concurrency=1 vendor.test.js trace.test.js",
+    "start": "node crispemu.js gui",
+    "test": "node smoke.js && node --test --test-concurrency=1 vendor.test.js trace.test.js launcher.test.js",
     "vendor": "node vendor.js"
-  },
-  "dependencies": {
-    "@crispstrobe/cpu-cores": "0.4.1"
   }
 }

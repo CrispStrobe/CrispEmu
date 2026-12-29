@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-import {W65C02, NMOS6502, Z80} from '@crispstrobe/cpu-cores'
+import {W65C02, NMOS6502, Z80} from './cpu-cores/index.js'
 
 const models = {W65C02, NMOS6502, Z80}
 const start = 0x0200

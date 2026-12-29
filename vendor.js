@@ -25,28 +25,23 @@ async function collect(files, name, directory) {
   }
 }
 
-export async function exportBench(target, {cpu = join(root, 'node_modules/@crispstrobe/cpu-cores'), pc} = {}) {
+export async function exportBench(target, {cpu = join(root, 'cpu-cores'), pc} = {}) {
   const files = new Map()
   await collect(files, 'cpu-cores', cpu)
   if (pc) await collect(files, 'pc-emulator', pc)
-  for (const file of ['LICENSE', 'cli.js', 'smoke.js', 'view.js', 'countdown.js', 'index.html', 'trace.html', 'trace.js', 'trace-view.js', 'trace-cli.js']) {
+  for (const file of ['LICENSE', 'cli.js', 'smoke.js', 'view.js', 'countdown.js', 'index.html', 'trace.html', 'trace.js', 'trace-view.js', 'trace-cli.js', 'crispemu.js']) {
     let source = await readFile(join(root, file), 'utf8')
-    if (file === 'countdown.js' || file === 'trace.js') source = source.replace("'@crispstrobe/cpu-cores'", "'./cpu-cores/index.js'")
-    if (file.endsWith('.html')) source = source.replace(/<script type="importmap">[^]*?<\/script>/, '')
-    if (file === 'index.html') {
-      source = source.replace('<h1>Countdown</h1>', `<h1>Countdown</h1>
-<nav><a href="./cpu-cores/demo/index.html">CPU ROM runner</a>${pc ?
-    ' · <a href="./pc-emulator/player/index.html">386 PC player</a>' : ''}</nav>`)
-    }
+    if (!pc && file === 'index.html') source = source
+      .replace(/ · <a href="\.\/pc-emulator\/[^"]+">[^<]+<\/a>/g, '')
     files.set(file, source)
   }
   files.set('package.json', '{"type":"module","private":true,"license":"MPL-2.0"}\n')
-  files.set('README.md', `# Portable CPU bench
+  files.set('README.md', `# CrispEmu
 
 Run \`node smoke.js\` and \`node cli.js 8\` here with Node 22 or newer.
 Open Instruction trace or run \`node trace-cli.js --help\` for binary programs.
 Select a trace step to inspect earlier RAM or try node trace-cli.js --memory 4000 --at 2.
-Start \`python3 -m http.server 8000 --bind 127.0.0.1\` in this folder and
+Start node crispemu.js gui in this folder and
 open http://127.0.0.1:8000/ for the browser controls. Stop with Ctrl+C.
 
 Run \`node cpu-cores/cpu-run.js --help\` for the ROM CLI.
