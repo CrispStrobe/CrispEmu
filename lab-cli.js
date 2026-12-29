@@ -2,14 +2,14 @@
 import {parseArgs} from 'node:util'
 import {open} from 'node:fs/promises'
 import {Worker, workerData, parentPort} from 'node:worker_threads'
-import {profiles, createLab} from './lab.js'
+import {imageLimit, profiles, createLab} from './lab.js'
 import {parseBytes} from './trace.js'
 
-async function read(path) {
+async function read(path, maxBytes = 65536) {
   const file = await open(path)
   try {
     const stat = await file.stat()
-    if (!stat.isFile() || !stat.size || stat.size > 65536) throw Error('Expected a file of 1–65536 bytes')
+    if (!stat.isFile() || !stat.size || stat.size > maxBytes) throw Error('Expected a file of 1–' + maxBytes + ' bytes')
     const bytes = new Uint8Array(stat.size)
     let offset = 0
     while (offset < stat.size) {
@@ -36,7 +36,7 @@ async function main() {
   if (positionals.length + Number(values.hex !== undefined) + Number(values.listing !== undefined) > 1) throw Error('Choose one program')
   const bytes = values.listing !== undefined ?
     new TextDecoder('utf-8', {fatal: true}).decode(await read(values.listing)) :
-    positionals.length ? await read(positionals[0]) : parseBytes(values.hex ?? profiles[id][1])
+    positionals.length ? await read(positionals[0], imageLimit(id)) : parseBytes(values.hex ?? profiles[id][1], imageLimit(id))
   const {phase, disconnect, solver, hold} = values
   const options = {phase, disconnect, solver, hold: hold == null ? undefined : Number(hold)}
   const worker = new Worker(new URL(import.meta.url), {workerData: {id, bytes, options, inputs: values.input || [], limit: Number(values.steps)}})
@@ -55,8 +55,8 @@ async function main() {
 
 if (parentPort) {
   const session = await createLab(workerData.id, workerData.bytes, workerData.options)
-  if (workerData.id === 'm6809' && workerData.inputs.length) {
-    if (workerData.inputs.length > 1) throw Error('Supply one ACIA input byte')
+  if (['m6809', 'm68000'].includes(workerData.id) && workerData.inputs.length) {
+    if (workerData.inputs.length > 1) throw Error('Supply one serial input byte')
     session.input(workerData.inputs.shift())
   }
   let state = session.run(workerData.limit)

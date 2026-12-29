@@ -15,10 +15,10 @@ export function address(value) {
   throw new RangeError('Expected a hex address from 0000 to FFFF')
 }
 
-export function parseBytes(text) {
+export function parseBytes(text, maxBytes = 65536) {
   const tokens = text.trim().split(/\s+/)
-  if (tokens.length > 65536 || !tokens.every(token => /^[0-9a-f]{2}$/i.test(token)))
-    throw new Error('Use up to 65536 two-digit hex bytes separated by spaces')
+  if (tokens.length > maxBytes || !tokens.every(token => /^[0-9a-f]{2}$/i.test(token)))
+    throw new Error('Use up to ' + maxBytes + ' two-digit hex bytes separated by spaces')
   return Uint8Array.from(tokens, token => parseInt(token, 16))
 }
 

@@ -1,4 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
+import {avrFlashSize, avrProfiles, createAvr} from './avr.js'
+import {armProfiles, createArm} from './arm.js'
+import {extra8052Profiles, create8052} from './emu8052.js'
+import {m68kProfiles, createM68k} from './m68k.js'
+import {espProfiles, createEsp} from './esp8266.js'
+import {intelHex} from './intel-hex.js'
 import {boards, createBoard, isWired} from './boards.js'
 import {trainers, listings, createTrainer} from './trainers.js'
 const parts = {stc12c5a60s2: 0, stc15f2k60s2: 1, stc89c52: 2, stc89c52rc: 2, stc15w408as: 3, stc12c5a16s2: 4}
@@ -6,6 +12,11 @@ const parts = {stc12c5a60s2: 0, stc15f2k60s2: 1, stc89c52: 2, stc89c52rc: 2, stc
 const x86 = 'EB 00 B0 80 E6 03 B0 2A E6 00 F4'
 const mcs = '74 2A F5 90 80 FE'
 export const profiles = {
+  ...avrProfiles,
+  ...armProfiles,
+  ...extra8052Profiles,
+  ...m68kProfiles,
+  ...espProfiles,
   ...boards, ...trainers,
   i8085: ['Intel 8085', '3E 2A D3 01 76', 'Write 42 to port 1 through the address latch, then halt.'],
   cdp1802: ['RCA CDP1802', '7B 61 2A 7A 00', 'Raise Q, send 42 to port 1, lower Q and wait.'],
@@ -14,17 +25,6 @@ export const profiles = {
   rv32: ['RISC-V RV32IMA', 'B7 00 00 10 13 05 A0 02 23 80 A0 00 73 00 10 00', 'Store 42 at $10000000 (byte output) and stop on EBREAK.'],
   ...Object.fromEntries(['8051', ...Object.keys(parts)].map(id =>
     [id, [id.toUpperCase(), mcs, 'Write 42 to P1 and loop. Use a step limit to stop.']]))
-}
-
-function intelHex(bytes) {
-  const hex = n => (n & 255).toString(16).padStart(2, '0').toUpperCase()
-  let text = ''
-  for (let i = 0; i < bytes.length; i += 16) {
-    const data = bytes.subarray(i, i + 16)
-    const row = [data.length, i >> 8, i & 255, 0, ...data]
-    text += ':' + row.map(hex).join('') + hex(-row.reduce((a, b) => a + b)) + '\n'
-  }
-  return text + ':00000001FF\n'
 }
 
 async function make8051(id, bytes, emit) {
@@ -70,6 +70,11 @@ async function make8051(id, bytes, emit) {
 
 async function machine(id, bytes, emit, options) {
   if (!isWired(id) && (options.phase || options.disconnect || options.solver != null || options.hold != null)) throw Error('Choose a wired x86 processor')
+  if (Object.hasOwn(avrProfiles, id)) return createAvr(id, bytes, emit, options)
+  if (Object.hasOwn(armProfiles, id)) return createArm(id, bytes, emit, options)
+  if (Object.hasOwn(extra8052Profiles, id)) return create8052(id, bytes, emit, options)
+  if (Object.hasOwn(m68kProfiles, id)) return createM68k(id, bytes, emit, options)
+  if (Object.hasOwn(espProfiles, id)) return createEsp(id, bytes, emit, options)
   if (Object.hasOwn(boards, id)) return createBoard(id, bytes, emit, options)
   if (Object.hasOwn(trainers, id)) return createTrainer(id, bytes, emit)
   const port = (n, value) => emit('OUT ' + n, value)
@@ -137,12 +142,14 @@ async function machine(id, bytes, emit, options) {
   return make8051(id, bytes, emit)
 }
 
+export const imageLimit = id => avrFlashSize(id) ?? 65536
+
 export async function createLab(id, bytes, options = {}) {
   if (!Object.hasOwn(profiles, id)) throw Error('Unknown processor')
   const listing = typeof bytes === 'string'
   if (listing && (!Object.hasOwn(listings, id) || !bytes.trim() || bytes.length > 65536))
     throw Error('Use a nonempty CARDIAC or Microtronic listing up to 65536 characters')
-  if (!listing && (!(bytes instanceof Uint8Array) || !bytes.length || bytes.length > 65536)) throw Error('Choose 1–65536 bytes')
+  if (!listing && (!(bytes instanceof Uint8Array) || !bytes.length || bytes.length > imageLimit(id))) throw Error('Choose 1–' + imageLimit(id) + ' bytes')
   const original = listing ? bytes : Uint8Array.from(bytes)
   let steps = 0, reason = 'ready', fault
   const events = []
@@ -154,7 +161,7 @@ export async function createLab(id, bytes, options = {}) {
   return {
     snapshot,
     input(value) {
-      if (!cpu.input || (id === 'm6809' ? !['ready', 'limit'].includes(reason) : reason !== 'waiting')) throw Error('No input requested')
+      if (!cpu.input || (['m6809', 'm68000'].includes(id) ? !['ready', 'limit'].includes(reason) : reason !== 'waiting')) throw Error('No input requested')
       cpu.input(String(value).trim())
       reason = 'ready'
     },

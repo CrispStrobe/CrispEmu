@@ -2,13 +2,13 @@
 
 [Run the demo](https://crispstrobe.github.io/CrispEmu/) · [Processor lab](https://crispstrobe.github.io/CrispEmu/lab.html) · [Instruction debugger](https://crispstrobe.github.io/CrispEmu/trace.html) · [CPU ROM runner](https://crispstrobe.github.io/CrispEmu/cpu-cores/demo/) · [386 PC](https://crispstrobe.github.io/CrispEmu/pc-emulator/player/)
 
-Compare a program on **W65C02, NMOS 6502 and Z80**, inspect the instructions that changed a byte, or boot a **functional 80386 AT**. The processor lab adds 8085, CDP1802, 8086, 8088, RV32IMA, 8051, STC devices, a 6809 trainer, six teaching profiles and functional or wired x86 execution. CrispEmu runs in a browser and from the command line. The examples include their own small programs. No OS image or account is required.
+Compare a program on **W65C02, NMOS 6502 and Z80**, inspect the instructions that changed a byte, or boot a **functional 80386 AT**. The [35 lab profiles](MACHINES.md) include ATmega AVR, STM32, RP2040, ESP8266, 8052, 68000, 8085, CDP1802, 8086, 8088, RV32IMA, 8051, STC devices, a 6809 trainer, six teaching profiles and functional or wired x86 execution. CrispEmu runs in a browser and from the command line. The examples include their own small programs. No OS image or account is required.
 
 Try **Instruction trace → Run** twice, then select step 2. RAM at $4000 goes back from 7 to 8. Choose **Latest** to return to the stopped CPU. In **386 PC**, start the built-in demo and send text over COM1 to see it echoed.
 
 ## Downloads
 
-[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.4.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.4.0)
+[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.5.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.5.0)
 
 The portable ZIP needs Node for the CLI or a local web server for the GUI. The Mac preview bundles Node. From its extracted directory, run `./crispemu gui` or `./crispemu countdown 8`. It is a terminal launcher with a browser interface and is unsigned. Use the source or portable build if macOS blocks it.
 
@@ -40,7 +40,7 @@ The first two commands print JSON. The PC command prints `386 demo ready` and ec
 Open **Processor lab**, choose a processor and press **Run**. Every supplied
 program outputs 42 ($2A) or, on the two four-bit targets, 10 ($0A).
 The CPU selector shows each program format and its starting address.
-Open a binary or edit the example directly. Use **Step** for one instruction, **Reset** to reload
+Open a binary or edit the example directly. Use **Step** for one processor step, **Reset** to reload
 the current bytes, and **Stop** to discard the running worker. The output log
 keeps the most recent 64 events. The lab accepts up to 10,000 steps per request.
 
@@ -53,8 +53,17 @@ node crispemu.js lab --cpu i8088
 node crispemu.js lab --cpu rv32
 node crispemu.js lab --cpu 8051 --steps 2
 node crispemu.js lab --cpu stc15w408as --steps 20
+node crispemu.js lab --cpu atmega328p --steps 4
+node crispemu.js lab --cpu stm32f030 --steps 8
+node crispemu.js lab --cpu stm32g030 --steps 8
+node crispemu.js lab --cpu rp2040 --steps 4
+node crispemu.js lab --cpu esp8266 --steps 4
+node crispemu.js lab --cpu 8052 --steps 2
+node crispemu.js lab --cpu m68000 --input 41 --steps 2 --hex "00 20 00 00 00 00 00 08 10 39 00 F0 00 02 13 C0 00 F0 00 02"
 node crispemu.js lab --cpu stc89c52 program.bin
 ```
+
+The 68000 example reads byte $41 from the UART and echoes it. In the GUI, enter two hex digits after Reset to send a byte.
 
 The edited 8085 example outputs 41. The 8051 examples loop after writing P1,
 so a step-limit stop is expected. Supported STC selectors are STC12C5A60S2,

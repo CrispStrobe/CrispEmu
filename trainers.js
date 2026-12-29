@@ -46,6 +46,7 @@ export async function createTrainer(id, bytes, emit) {
   if (id === 'microtronic') {
     const {createMicrotronicMachine, stepMicrotronicMachine, keyMicrotronicMachine} = await import('./engines/trainers/microtronic-machine.js')
     const m = createMicrotronicMachine(typeof bytes === 'string' ? bytes : words(bytes))
+    keyMicrotronicMachine(m, 'RUN')
     return {
       input(value) {
         if (!/^[0-9a-f]$/i.test(value)) throw Error('Enter a single hexadecimal key')
@@ -53,7 +54,7 @@ export async function createTrainer(id, bytes, emit) {
       },
       step() {
         const word = m.program[m.pc]
-        stepMicrotronicMachine(m)
+        stepMicrotronicMachine(m, {singleStep: false})
         if (m.error) throw Error(m.error)
         if ((word & 0xff0) === 0xfe0) emit('OUT', m.output)
         if (m.waitingForKey !== null) return 'waiting'

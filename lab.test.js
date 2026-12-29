@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: MPL-2.0
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {createLab, profiles} from './lab.js'
+import {createLab, imageLimit, profiles} from './lab.js'
 import {parseBytes} from './trace.js'
 
 const edited = 'B8 29 00 A3 00 05 A1 00 05 F4'
+import {avrProfiles} from './avr.js'
 const programs = {
+  ...Object.fromEntries(Object.keys(avrProfiles).map(id => [id, ['0F EF 04 B9 09 E2 05 B9 FF CF', 'PORTB', 'r16', 41, 'limit']])),
+  ...Object.fromEntries(['stm32f030', 'stm32g030'].map(id => [id, [profiles[id][1].replace('2A 20', '29 20'), 'GPIOA ODR', 'r0', 41]])),
+  rp2040: ['01 49 29 20 08 60 00 BE 10 00 00 D0', 'SIO GPIO_OUT', 'r0', 41],
+  m68000: ['00 20 00 00 00 00 00 08 70 29 13 C0 00 F0 00 02 60 FE', 'UART', 'd0', 41, 'limit'],
+  '8052': ['74 28 04 F5 90 80 FE', 'P1', 'acc', 41, 'limit'],
+  esp8266: [profiles.esp8266[1].replace('A0 2A', 'A0 29'), 'GPIO_OUT', 'a2', 41, 'limit'],
   m6809: ['86 29 B7 A0 01 20 FE', 'ACIA', 'a', 41, 'limit'],
   i80286: [edited, 'RAM 0500', 'ax', 41],
   i80386: [edited, 'RAM 0500', 'eax', 41],
@@ -220,4 +227,38 @@ test('MC6809 ACIA accepts a new character once the previous byte has been read',
   await assert.rejects(createLab('m6809', new Uint8Array(4097)), /4096/)
   const bad = await createLab('m6809', Uint8Array.of(0x01))
   assert.equal(bad.run().reason, 'fault')
+})
+
+test('Microtronic retains program display during a loop and stops on the halt address', async () => {
+  const panel = await createLab('microtronic', '1A0 F10 C02')
+  assert.equal(panel.run(3).display.trim(), 'A')
+  assert.equal(panel.run(20).display.trim(), 'A')
+  const interactive = await createLab('microtronic', 'FF0 F10 F00')
+  assert.equal(interactive.run(2).reason, 'waiting')
+  interactive.input('B')
+  assert.equal(interactive.run(1).display.trim(), 'B')
+  const end = interactive.run(1)
+  assert.equal(end.reason, 'halted')
+  assert.equal(end.registers.pc, 2)
+})
+
+test('68000 accepts further UART input in the running lab session', async () => {
+  const console = await createLab('m68000', parseBytes('00 20 00 00 00 00 00 08 10 39 00 F0 00 02 13 C0 00 F0 00 02 60 F2'))
+  for (const byte of ['41', '42']) {
+    console.input(byte)
+    assert.equal(console.run(3).events.at(-1).value, parseInt(byte, 16))
+  }
+})
+
+test('ATmega2560 can jump beyond 64 KiB without relaxing limits for other targets', async () => {
+  const size = imageLimit('atmega2560')
+  assert.equal(size, 262144)
+  const bytes = new Uint8Array(size)
+  bytes.set([0x0d, 0x94, 0x00, 0x00]) // JMP $10000 in words
+  bytes.set([0x0a, 0xe2], 0x20000)
+  const session = await createLab('atmega2560', bytes)
+  assert.equal(session.run(2).registers.r16, 42)
+  await assert.rejects(createLab('atmega2560', new Uint8Array(size + 1)))
+  await assert.rejects(createLab('atmega328p', bytes))
+  assert.equal(imageLimit('8051'), 65536)
 })

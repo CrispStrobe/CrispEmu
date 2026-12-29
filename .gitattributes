@@ -1,2 +1,6 @@
 * -text
 *.wasm binary
+# Preserve exact upstream license text and patch context in pinned inventories.
+engines/arm/LICENSE-rp2040js whitespace=cr-at-eol
+engines/emu8052/emu8052-console.patch -whitespace
+engines/m68k/Emscripten-LICENSE.txt -whitespace

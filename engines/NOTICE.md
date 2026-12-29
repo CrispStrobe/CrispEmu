@@ -31,3 +31,11 @@ MPL-2.0 default. Imports of matching modules already in pc-emulator/src
 are redirected there. tools/board-sources.py checks the full projection
 against that commit. The functional 286 and 386 profiles use the existing
 pc-emulator package directly.
+
+## Additional processor adapters
+
+The workbench loads each supplier only for its selected profile. Keep the
+[AVR8js](avr/NOTICE.md), [Cortex-M and RP2040](arm/NOTICE.md),
+[ESP8266js](esp8266/NOTICE.md), [8052](emu8052/NOTICE.md) and
+[Musashi](m68k/NOTICE.txt) notices and associated license files with the
+modules. See [68000 build details](m68k/README.md).
