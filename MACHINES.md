@@ -7,21 +7,25 @@ A chip instruction set, a complete computer and an execution mode are separate p
 | --- | --- | --- |
 | W65C02, NMOS 6502, Z80 | CPU callbacks, ROM CLI and player, instruction trace | Flat RAM in the debugger. NMOS targets documented instructions. Z80 steps instructions. |
 | 80386 AT | PC worker, PC CLI and player | Functional devices, built-in demo and user media. Experimental WASM acceleration is an execution option. |
+| 8085 | Processor lab, CLI and session API | Instruction execution with local address latch and I/O bus. |
+| RCA CDP1802 | Processor lab, CLI and session API | 64 KiB, OUT ports, Q and IDL. |
+| 8086 and 8088 | Processor lab, CLI and session API | Real-mode raw programs on two functional boards. 8088 adds estimated timings with fallback counts. |
+| RV32IMA | Processor lab, CLI and session API | 64 KiB RAM and byte output at $10000000. No Linux boot profile. |
+| 8051 and STC12, STC15, STC89 | Processor lab, CLI and session API | WASM, P1 latch changes, instruction stepping. STC89C52 and STC89C52RC share part ID 2. |
 
-## Candidates from CrispWright
+## Next integrations from CrispWright
 
-These are integration candidates. No entry below is a working CrispEmu target yet.
 The [board source](https://github.com/CrispStrobe/cw-board/tree/480fa501/src) contains the following starting points.
 
-| Family | First independently testable deliverable |
+| Family | Further qualification |
 | --- | --- |
-| Intel 8085 and RCA CDP1802 | Add each to the ROM runner with a port loopback, interrupt and halt test. Start with i8085.js and cdp1802.js. |
-| Intel 8086 and 8088 | Extract the functional machine, segment addressing and port bus. Check BIOS reset, CGA text and keyboard input. Validate the 8088 bus and timing separately. |
+| Intel 8085 and RCA CDP1802 | Add interrupt injection, wired inputs and a front panel. |
+| Intel 8086 and 8088 | Add reset-vector firmware, CGA text and keyboard input. Validate the 8088 bus and timing separately. |
 | Harris 80C286 | Keep the experimental boot CPU and protected-mode work distinct. Test reset, real-mode RAM, READY waits and a disconnected data pin. |
 | 386DX wired | Expose the circuit bus separately from the functional AT. Compare clock stepping and accelerated wired transfers against the same pin traces and broken connections. |
-| 8051 and STC variants | Package the emu8051-stc WASM dependency and its adapter. Pin each device profile and test timers, UART and GPIO edges. Mark polling fallback explicitly. |
+| 8051 and STC variants | Test timers, UART and GPIO edges per part before exposing peripheral wiring. |
 | AVR, RP2040, STM32, ESP8266 | Keep their external engines separate. Verify peripheral access and license provenance per adapter before offering a download. |
-| RV32 | Start with a bounded bare-metal UART program. Add interrupts, virtual disks and Linux only at machine level. |
+| RV32 | Add a UART, interrupts, virtual disks and a separate Linux machine. |
 | MCS-48 / 8049, TMS1600, CARDIAC | Separate the chip and teaching-machine APIs. Test CP1 keypad and display, Microtronic program I/O and CARDIAC cards without bundling unreviewed ROMs. |
 | 6507, 6809 and 68k | Assess the 6507 machine, 6809 trainer and 68k adapter individually. Check reset vectors, device access and upstream terms. |
 | KIM-1, Spectrum, CP/M | Add profiles around the 6502 and Z80 cores with monitor, display and keyboard or serial tests. Keep media optional. |

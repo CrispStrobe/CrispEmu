@@ -6,6 +6,7 @@ import {mkdtemp, readFile, rename, rm, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {test} from 'node:test'
+import {profiles} from './lab.js'
 import {exportBench} from './vendor.js'
 
 const pc = process.env.CW_PORTABLE_PC_PACKAGE || join(import.meta.dirname, 'pc-emulator')
@@ -21,7 +22,7 @@ test('relocated CPU bench and ROM CLI run offline without node_modules', async t
   assert.match(run(moved, 'smoke.js'), /Passed countdown/)
   const html = await readFile(join(moved, 'index.html'), 'utf8')
   assert.match(html, /cpu-cores\/demo\/index.html/)
-  assert.doesNotMatch(html, /node_modules|pc-emulator/)
+  assert.doesNotMatch(html, /node_modules|pc-emulator|lab\.html/)
   await writeFile(join(root, 'demo.bin'), Uint8Array.of(0xa9, 42, 0x85, 16, 0xdb))
   const result = JSON.parse(run(moved, 'cpu-cores/cpu-run.js', '--cpu', 'w65c02',
     '--steps', '4', '--peek', '16', '../demo.bin'))
@@ -64,6 +65,11 @@ test('complete export carries every inventoried file and boots the 386 CLI', asy
     assert.equal(createHash('sha256').update(data).digest('hex'), expected, path)
   }
   assert.match(await readFile(join(target, 'index.html'), 'utf8'), /pc-emulator\/player\/index.html/)
+  for (const id of Object.keys(profiles)) {
+    const result = JSON.parse(run(target, 'crispemu.js', 'lab', '--cpu', id, '--steps', '8'))
+    assert.equal(result.id, id)
+    assert.ok(result.events.some(e => e.value === 42), id)
+  }
   assert.equal(run(target, 'pc-emulator/scripts/pc-run.mjs', '--demo', '--guest-ms', '8',
     '--serial-in', '4:88'), '386 demo ready\r\nX')
 })

@@ -1,14 +1,14 @@
 # CrispEmu
 
-[Run the demo](https://crispstrobe.github.io/CrispEmu/) · [Instruction debugger](https://crispstrobe.github.io/CrispEmu/trace.html) · [CPU ROM runner](https://crispstrobe.github.io/CrispEmu/cpu-cores/demo/) · [386 PC](https://crispstrobe.github.io/CrispEmu/pc-emulator/player/)
+[Run the demo](https://crispstrobe.github.io/CrispEmu/) · [Processor lab](https://crispstrobe.github.io/CrispEmu/lab.html) · [Instruction debugger](https://crispstrobe.github.io/CrispEmu/trace.html) · [CPU ROM runner](https://crispstrobe.github.io/CrispEmu/cpu-cores/demo/) · [386 PC](https://crispstrobe.github.io/CrispEmu/pc-emulator/player/)
 
-Compare a program on **W65C02, NMOS 6502 and Z80**, inspect the instructions that changed a byte, or boot a **functional 80386 AT**. CrispEmu runs in a browser and from the command line. The examples include their own small programs. No OS image or account is required.
+Compare a program on **W65C02, NMOS 6502 and Z80**, inspect the instructions that changed a byte, or boot a **functional 80386 AT**. The processor lab adds 8085, CDP1802, 8086, 8088, RV32IMA, 8051 and STC devices. CrispEmu runs in a browser and from the command line. The examples include their own small programs. No OS image or account is required.
 
 Try **Instruction trace → Run** twice, then select step 2. RAM at $4000 goes back from 7 to 8. Choose **Latest** to return to the stopped CPU. In **386 PC**, start the built-in demo and send text over COM1 to see it echoed.
 
 ## Downloads
 
-[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.1.0/CrispEmu-portable.zip) · [Mac Apple silicon](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.1.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.1.0)
+[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-portable.zip) · [Mac Apple silicon](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.2.0)
 
 The portable ZIP needs Node for the CLI or a local web server for the GUI. The Mac preview bundles Node. From its extracted directory, run `./crispemu gui` or `./crispemu countdown 8`. It is a terminal launcher with a browser interface and is unsigned. Use the source or portable build if macOS blocks it.
 
@@ -34,6 +34,40 @@ node crispemu.js pc --demo --guest-ms 8 --serial-in 4:88
 ```
 
 The first two commands print JSON. The PC command prints `386 demo ready` and echoes `X`. See [PC options](pc-emulator/README.md) for BIOS, disks, keyboard, video capture and experimental WASM execution. Supply your own guest media. The PC player is separate from the 8-bit debugger.
+
+## Processor lab
+
+Open **Processor lab**, choose a processor and press **Run**. Every supplied
+program outputs 42 ($2A). Change the hex or open a raw binary to run your own
+program at address zero. Use **Step** for one instruction, **Reset** to reload
+the current bytes, and **Stop** to discard the running worker. The output log
+keeps the most recent 64 events. The lab accepts up to 10,000 steps per request.
+
+```sh
+node crispemu.js lab --help
+node crispemu.js lab --cpu i8085 --hex "3E 25 C6 04 D3 01 76"
+node crispemu.js lab --cpu cdp1802
+node crispemu.js lab --cpu i8086
+node crispemu.js lab --cpu i8088
+node crispemu.js lab --cpu rv32
+node crispemu.js lab --cpu 8051 --steps 2
+node crispemu.js lab --cpu stc15w408as --steps 20
+node crispemu.js lab --cpu stc89c52 program.bin
+```
+
+The edited 8085 example outputs 41. The 8051 examples loop after writing P1,
+so a step-limit stop is expected. Supported STC selectors are STC12C5A60S2,
+STC12C5A16S2, STC15F2K60S2, STC15W408AS, STC89C52 and STC89C52RC.
+The two STC89 selectors share the same model. P1 shows latch changes sampled
+after each instruction, not a waveform. On 8088, check predicted and fallback
+counts before comparing timings. Guest cycles have different meanings across
+models. See [machine boundaries](MACHINES.md).
+
+Import `createLab` from `./lab.js`, then use
+`const session = await createLab('i8085', Uint8Array.of(0x3e, 42, 0x76))`
+and `session.run(10)`. Use a worker for user programs. Browser hosts for
+8051 must load `engines/stc/emu8051.js` as a classic script or use the supplied
+classic worker. See [lab sources and licenses](engines/NOTICE.md).
 
 ## Countdown
 
@@ -97,7 +131,26 @@ cpu.run(100, {watch: '4000'})
 console.log(cpu.stateAt(), cpu.memory('4000').bytes[0])
 ```
 
-For custom buses, import the [CPU cores](cpu-cores/README.md) directly from `./cpu-cores/index.js`. For the complete PC, use the [worker API](pc-emulator/README.md). To export only the workbench and 8-bit cores, run `node vendor.js ../cpu-bench`. Add `pc-emulator` as a second argument to include the PC. The destination must be new. The exporter checks both pinned inventories and emits SHA256SUMS.
+For custom buses, import the [CPU cores](cpu-cores/README.md) directly from `./cpu-cores/index.js`. For the complete PC, use the [worker API](pc-emulator/README.md). To export only the workbench and 8-bit cores, run `node vendor.js ../cpu-bench`. Add `pc-emulator` as a second argument to include the PC and the processor lab. The destination must be new. The exporter checks both pinned inventories and emits SHA256SUMS.
+
+## Consume the verified packages from CrispWright
+
+[CrispWright PR #3088](https://github.com/CrispStrobe/crispwright/pull/3088)
+adds offline directory support. In a checkout containing that change, set
+these paths to a full CrispEmu checkout or extracted portable ZIP.
+
+```sh
+export CW_PORTABLE_CPU_PACKAGE=/absolute/path/to/CrispEmu/cpu-cores
+export CW_PORTABLE_PC_PACKAGE=/absolute/path/to/CrispEmu/pc-emulator
+node scripts/verify-portable-cpu.mjs
+node scripts/verify-portable-pc.mjs
+node scripts/package-portable-players.mjs
+```
+
+These stage the three 8-bit CPU runners and functional 386 player. The
+additional processor lab is a separate consumer and has no CrispWright
+staging route yet. The two supplier directories retain their original
+inventories so both consumers can verify them independently.
 
 ## Builds and tests
 

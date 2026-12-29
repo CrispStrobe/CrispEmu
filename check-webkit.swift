@@ -7,7 +7,10 @@ func fail(_ reason: String) -> Never {
     exit(1)
 }
 
-final class Check: NSObject, WKNavigationDelegate {
+final class Check: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        FileHandle.standardError.write(Data(("Checking " + String(describing: message.body) + "\n").utf8))
+    }
     func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
         view.callAsyncJavaScript(#"""
         const until = async (check, name) => {
@@ -90,6 +93,37 @@ final class Check: NSObject, WKNavigationDelegate {
             frame.src = link.href
             document.body.append(frame)
             const get = id => frame.contentDocument?.getElementById(id)
+            if (link.id === 'lab-link') {
+                await until(() => get('cpu')?.options.length >= 12, 'processor list')
+                // A background web view can throttle timers to seconds per poll.
+                const action = name => new Promise(resolve => {
+                    const observer = new MutationObserver(() => {
+                        if (get('run').disabled) return
+                        observer.disconnect()
+                        resolve()
+                    })
+                    observer.observe(get('run'), {attributes:true, attributeFilter:['disabled']})
+                    get(name).click()
+                })
+                for (const option of get('cpu').options) {
+                    const id = option.value
+                    window.webkit.messageHandlers.progress.postMessage(id)
+                    get('cpu').value = id
+                    get('cpu').dispatchEvent(new Event('change'))
+                    await action('step')
+                    if (!get('status').value.includes('1 step')) throw Error(id + ' step ' + get('error').textContent)
+                    await action('run')
+                    if (!get('events').textContent.includes('$2A')) throw Error(id + ' output ' + get('error').textContent)
+                    await action('reset')
+                    if (!get('status').value.includes('0 steps') || get('events').textContent.includes('$2A'))
+                        throw Error(id + ' reset ' + get('error').textContent)
+                }
+                get('run').click()
+                get('stop').click()
+                if (get('status').value !== 'Stopped') throw Error('Stop worker')
+                frame.remove()
+                continue
+            }
             await until(() => get('demo') && !get('demo').disabled, link.href)
             if (get('cpu')) {
                 for (const cpu of ['w65c02', 'nmos6502', 'z80']) {
@@ -139,8 +173,9 @@ let config = WKWebViewConfiguration()
 config.websiteDataStore = .nonPersistent()
 if #available(macOS 14, *) { config.preferences.inactiveSchedulingPolicy = .none }
 let check = Check()
+config.userContentController.add(check, name: "progress")
 let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 800, height: 600), configuration: config)
 view.navigationDelegate = check
 view.load(URLRequest(url: url))
-DispatchQueue.main.asyncAfter(deadline: .now() + 60) { fail("WebKit check timed out") }
+DispatchQueue.main.asyncAfter(deadline: .now() + 150) { fail("WebKit check timed out") }
 app.run()

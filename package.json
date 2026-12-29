@@ -1,6 +1,6 @@
 {
   "name": "crispemu",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Portable CPU workbench and functional 386 PC",
   "license": "MPL-2.0",
@@ -9,7 +9,7 @@
   "bin": {"crispemu": "./crispemu.js"},
   "scripts": {
     "start": "node crispemu.js gui",
-    "test": "node smoke.js && node --test --test-concurrency=1 vendor.test.js trace.test.js launcher.test.js",
+    "test": "node smoke.js && node --test --test-concurrency=1 vendor.test.js trace.test.js launcher.test.js lab.test.js",
     "vendor": "node vendor.js"
   }
 }

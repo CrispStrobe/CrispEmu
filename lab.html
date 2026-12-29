@@ -1,0 +1,43 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Processor lab · CrispEmu</title>
+<style>
+*{box-sizing:border-box}
+body{margin:3vh auto;padding:0 1rem;max-width:56rem;color:#eff4f7;background:#111920;font:1rem/1.5 system-ui}
+a,output{color:#8ce4bd}h1{font-size:1.55rem;margin:.5rem 0}h2{font-size:1rem;color:#bed1dc}
+.row{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin:.6rem 0}
+button,select,input,textarea{font:inherit;color:inherit;background:#1b2935;border:1px solid #536674;border-radius:.35rem;padding:.4rem;max-width:100%}
+textarea{width:100%;display:block;font:1rem/1.6 monospace}button{cursor:pointer}button:disabled{opacity:.5;cursor:default}
+#run{color:#10252c;background:#8ce4bd;font-weight:bold}#error{color:#ffb6a2}
+#registers{display:flex;flex-wrap:wrap;gap:.4rem}
+code{background:#1b2935;color:#bed1dc;padding:.3rem .6rem;border-radius:.35rem}b{color:#fff}
+#events{max-height:14rem;overflow:auto;line-height:1.7;background:#1b2935;padding:.6rem}
+</style>
+<a href="./index.html">← CrispEmu</a>
+<h1>Processor lab</h1>
+<div class="row">
+<label>Processor <select id="cpu"></select></label>
+<button id="example">Example</button>
+<label>Open binary <input type="file" id="file"></label>
+</div>
+<p id="hint"></p>
+<label>Program at address zero · hex bytes<textarea rows="2" id="bytes" spellcheck="false"></textarea></label>
+<div class="row">
+<button id="run">Run</button><button id="step">Step</button><button id="stop" disabled>Stop</button>
+<button id="reset">Reset</button><label>Limit <input type="number" value="100" min="1" max="10000" id="limit"></label>
+</div>
+<div role="alert" id="error"></div>
+<output id="status"></output>
+<h2>Registers · hex</h2><div id="registers"></div>
+<h2>Output · last 64 events</h2><pre id="events"></pre>
+<details><summary>How to use this lab</summary>
+Changing processor loads its example. Editing bytes discards execution state. Run continues for up to the selected number of steps. Stop discards the worker. Reset reloads the current program.
+The 8051 profiles show changes to the P1 latch. STC89C52 and STC89C52RC share a model.
+8088 estimates show coverage and fallback counts. Timing units vary by processor.
+Use the separate PC player for disk images and firmware.</details>
+<p><a href="./engines/NOTICE.md">Sources and notices</a></p>
+<script type="module" src="./lab-view.js"></script>
+</html>

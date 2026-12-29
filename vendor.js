@@ -5,9 +5,11 @@ import {dirname, join, resolve} from 'node:path'
 import {fileURLToPath, pathToFileURL} from 'node:url'
 
 const root = dirname(fileURLToPath(import.meta.url))
-// Pinned to cw-board 803521f57f8afc0df9914810d8ebcf356425d839.
+// CPU and PC packages pinned to cw-board 803521f57f8afc0df9914810d8ebcf356425d839.
+// Additional engines are documented in engines/NOTICE.md.
 // Nothing inside an input directory decides which inventory is trusted.
 const pins = {
+  'engines': '40270219e9fafac5a99334823f47bcaa51f25f34eaf0f08b7d53a08478b57255',
   'cpu-cores': '955b3168603a98a7ea46470ab52fc1d50c9ab829c856afaa419dfc0ad8708f1c',
   'pc-emulator': '32cad5644ea633b9aebab230101a653cbaeeebeff3aac0191092066ab9bd84c5'
 }
@@ -28,10 +30,16 @@ async function collect(files, name, directory) {
 export async function exportBench(target, {cpu = join(root, 'cpu-cores'), pc} = {}) {
   const files = new Map()
   await collect(files, 'cpu-cores', cpu)
-  if (pc) await collect(files, 'pc-emulator', pc)
+  if (pc) {
+    await collect(files, 'pc-emulator', pc)
+    await collect(files, 'engines', join(root, 'engines'))
+    for (const file of ['lab.html', 'lab.js', 'lab-cli.js', 'lab-worker.js', 'lab-view.js'])
+      files.set(file, await readFile(join(root, file)))
+  }
   for (const file of ['LICENSE', 'cli.js', 'smoke.js', 'view.js', 'countdown.js', 'index.html', 'trace.html', 'trace.js', 'trace-view.js', 'trace-cli.js', 'crispemu.js']) {
     let source = await readFile(join(root, file), 'utf8')
     if (!pc && file === 'index.html') source = source
+      .replace(/<a id="lab-link"[^>]+>[^<]+<\/a> · /, '')
       .replace(/ · <a href="\.\/pc-emulator\/[^"]+">[^<]+<\/a>/g, '')
     files.set(file, source)
   }
@@ -45,7 +53,7 @@ Start node crispemu.js gui in this folder and
 open http://127.0.0.1:8000/ for the browser controls. Stop with Ctrl+C.
 
 Run \`node cpu-cores/cpu-run.js --help\` for the ROM CLI.
-${pc ? 'Run \`node pc-emulator/scripts/pc-run.mjs --help\` for the 386 CLI.\n' : ''}
+${pc ? 'Run node crispemu.js lab --help for additional processors.\nRun \`node pc-emulator/scripts/pc-run.mjs --help\` for the 386 CLI.\n' : ''}
 Keep each package directory with its own license texts, notices, sources
 and inventory. The bench itself uses MPL-2.0. Supply your own guest media.
 `)

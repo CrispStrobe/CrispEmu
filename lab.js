@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: MPL-2.0
+const parts = {stc12c5a60s2: 0, stc15f2k60s2: 1, stc89c52: 2, stc89c52rc: 2, stc15w408as: 3, stc12c5a16s2: 4}
+// A taken branch synchronizes the 8088 prefetch timing estimator.
+const x86 = 'EB 00 B0 80 E6 03 B0 2A E6 00 F4'
+const mcs = '74 2A F5 90 80 FE'
+export const profiles = {
+  i8085: ['Intel 8085', '3E 2A D3 01 76', 'Write 42 to port 1 through the address latch, then halt.'],
+  cdp1802: ['RCA CDP1802', '7B 61 2A 7A 00', 'Raise Q, send 42 to port 1, lower Q and wait.'],
+  i8086: ['Intel 8086', x86, 'Configure the 8255 and write 42 to port A.'],
+  i8088: ['Intel 8088', x86, 'Run the same 8255 program with 8088 timing estimates.'],
+  rv32: ['RISC-V RV32IMA', 'B7 00 00 10 13 05 A0 02 23 80 A0 00 73 00 10 00', 'Store 42 at $10000000 (byte output) and stop on EBREAK.'],
+  ...Object.fromEntries(['8051', ...Object.keys(parts)].map(id =>
+    [id, [id.toUpperCase(), mcs, 'Write 42 to P1 and loop. Use a step limit to stop.']]))
+}
+
+function intelHex(bytes) {
+  const hex = n => (n & 255).toString(16).padStart(2, '0').toUpperCase()
+  let text = ''
+  for (let i = 0; i < bytes.length; i += 16) {
+    const data = bytes.subarray(i, i + 16)
+    const row = [data.length, i >> 8, i & 255, 0, ...data]
+    text += ':' + row.map(hex).join('') + hex(-row.reduce((a, b) => a + b)) + '\n'
+  }
+  return text + ':00000001FF\n'
+}
+
+async function make8051(id, bytes, emit) {
+  const base = new URL('./engines/stc/', import.meta.url)
+  let factory = globalThis.createEmu8051
+  if (!factory && typeof importScripts === 'function') {
+    importScripts(new URL('emu8051.js', base).href)
+    factory = globalThis.createEmu8051
+  }
+  if (!factory && typeof process !== 'undefined') factory = (await import('./engines/stc/emu8051.js')).default
+  if (!factory) throw Error('Load engines/stc/emu8051.js as a classic script first')
+  const e = await factory({locateFile: name => new URL(name, base).href})
+  e._emu_init(id === '8051' ? 0 : 1)
+  if (id !== '8051') e._emu_set_part(parts[id])
+  const flash = id === '8051' ? 65536 : e._emu_get_flash_size()
+  if (bytes.length > flash) throw Error('Program exceeds ' + flash + ' bytes of flash')
+  const text = intelHex(bytes)
+  if (e.ccall('emu_load_hex', 'number', ['string', 'number'], [text, text.length]) !== 0)
+    throw Error('8051 program load failed')
+  let cycles = 0
+  return {
+    step() {
+      const before = e._emu_get_sfr(0x90)
+      for (let i = 0; i < 256; i++) {
+        cycles++
+        if (!e._emu_tick()) continue
+        const after = e._emu_get_sfr(0x90)
+        if (after !== before) emit('P1', after)
+        return
+      }
+      throw Error('8051 did not retire an instruction within 256 ticks')
+    },
+    read: () => ({cycles, flash, registers: {pc: e._emu_get_pc(), acc: e._emu_dbg_acc(),
+      b: e._emu_dbg_b(), psw: e._emu_dbg_psw(), sp: e._emu_dbg_sp(), dptr: e._emu_dbg_dptr(), p1: e._emu_get_sfr(0x90)}})
+  }
+}
+
+async function machine(id, bytes, emit) {
+  const port = (n, value) => emit('OUT ' + n, value)
+  if (id === 'i8085') {
+    const {I8085Machine} = await import('./engines/i8085.js')
+    const cpu = new I8085Machine({onIoWrite: port})
+    cpu.mem.set(bytes)
+    return {
+      step() {
+        cpu.step()
+        if (cpu.fault) throw Error(cpu.fault)
+        cpu.busTrace.length = cpu.ioWrites.length = cpu.memWrites.length = 0
+        if (cpu.halted) return 'halted'
+      },
+      read: () => ({cycles: cpu.cycles, registers: cpu.registers()})
+    }
+  }
+  if (id === 'cdp1802') {
+    const {Cdp1802Machine} = await import('./engines/cdp1802.js')
+    const cpu = new Cdp1802Machine({memoryBytes: 65536, onOut: port, onQChange: v => emit('Q', v)})
+    cpu.mem.set(bytes)
+    cpu.start(0)
+    return {
+      step() {
+        cpu.step()
+        cpu.outEvents.length = 0
+        if (cpu.waiting) return 'waiting'
+      },
+      read: () => ({cycles: cpu.cycles, registers: {pc: cpu.r[cpu.p], d: cpu.d, df: cpu.df,
+        q: cpu.q, p: cpu.p, x: cpu.x, ...Object.fromEntries(Array.from(cpu.r, (v, i) => ['r' + i.toString(16), v]))}})
+    }
+  }
+  if (id === 'rv32') {
+    const {RiscV32} = await import('./engines/riscv32.js')
+    const mem = new Uint8Array(65536)
+    mem.set(bytes)
+    const cpu = new RiscV32(mem, {ramMirror: false, io8: [{base: 0x10000000, size: 1,
+      load8: () => 0, store8: (_, v) => emit('OUT', v)}]})
+    return {
+      step() {
+        cpu.step()
+        if (cpu.trap) throw Error(cpu.trap.cause + ' at PC ' + cpu.trap.pc)
+        if (cpu.halted) return 'halted'
+      },
+      read: () => ({retired: cpu.instret, registers: {pc: cpu.pc,
+        ...Object.fromEntries(Array.from(cpu.x, (v, i) => ['x' + i, v >>> 0]))}})
+    }
+  }
+  if (id === 'i8086' || id === 'i8088') {
+    const {I8086Machine, BREADBOARD8086, TIERA8088} = await import('./pc-emulator/src/i8086-machine.js')
+    const timed = id === 'i8088'
+    const board = new I8086Machine(timed ? TIERA8088 : BREADBOARD8086, {
+      onPortAccess: event => { if (event.dir === 'out') port(event.port, event.value) }
+    })
+    if (timed) board.enableI8088CycleTiming(true, await import('./pc-emulator/src/i8088-timing.js'))
+    board.mem.set(bytes)
+    const cpu = board.cpu
+    cpu.cs = cpu.ip = 0
+    return {
+      step() { board.step(); if (cpu.halted) return 'halted' },
+      read: () => ({cycles: board.cycles, timing: board.cycleTimingStats(),
+        registers: Object.fromEntries(['cs','ip','ax','bx','cx','dx','si','di','bp','sp','ds','es','ss','flags'].map(k => [k, cpu[k]]))})
+    }
+  }
+  return make8051(id, bytes, emit)
+}
+
+export async function createLab(id, bytes) {
+  if (!Object.hasOwn(profiles, id)) throw Error('Unknown processor')
+  if (!(bytes instanceof Uint8Array) || !bytes.length || bytes.length > 65536) throw Error('Choose 1–65536 bytes')
+  const original = Uint8Array.from(bytes)
+  let steps = 0, reason = 'ready', fault
+  const events = []
+  const cpu = await machine(id, original, (port, value) => {
+    if (events.length === 64) events.shift()
+    events.push({step: steps + 1, port, value})
+  })
+  const snapshot = () => ({id, steps, reason, fault, ...cpu.read(), events: structuredClone(events)})
+  return {
+    snapshot,
+    run(limit = 100) {
+      if (!Number.isInteger(limit) || limit < 1 || limit > 10000) throw Error('Choose 1–10000 steps')
+      if (!['ready', 'limit'].includes(reason)) return snapshot()
+      reason = 'limit'
+      for (let i = 0; i < limit; i++) {
+        let stop
+        try { stop = cpu.step() }
+        catch (error) { reason = 'fault'; fault = error.message || String(error); break }
+        steps++
+        if (stop) { reason = stop; break }
+      }
+      return snapshot()
+    }
+  }
+}
