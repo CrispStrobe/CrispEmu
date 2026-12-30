@@ -6,7 +6,7 @@ import {extname} from 'node:path'
 import {pathToFileURL} from 'node:url'
 
 const routes = new Map([
-  ['lab', './lab-cli.js'], ['countdown', './cli.js'], ['trace', './trace-cli.js'],
+  ['lab', './lab-cli.js'], ['v7', './v7-cli.js'], ['countdown', './cli.js'], ['trace', './trace-cli.js'],
   ['rom', './cpu-cores/cpu-run.js'], ['pc', './pc-emulator/scripts/pc-run.mjs']
 ])
 const types = new Map(Object.entries({
@@ -59,7 +59,7 @@ async function main([command = 'gui', ...args]) {
     process.argv.splice(2, 1)
     await import(routes.get(command))
   } else if (['--help', '-h', 'help'].includes(command)) {
-    console.log('CrispEmu\n  gui [port]       Serve the workbench on loopback\n  countdown [1-255] Compare three CPUs\n  trace --help     Trace instructions and inspect memory\n  lab --help       Additional CPU profiles (complete package)\n  rom --help       Run an 8-bit binary\n  pc --help        Run the optional 386 PC')
+    console.log('CrispEmu\n  gui [port]       Serve the workbench on loopback\n  countdown [1-255] Compare three CPUs\n  trace --help     Trace instructions and inspect memory\n  lab --help       Additional CPU profiles (complete package)\n  v7 --help        Boot UNIX V7 on PDP-11 (complete package)\n  rom --help       Run an 8-bit binary\n  pc --help        Run the optional 386 PC')
   } else throw Error('Unknown command. Try crispemu --help')
 }
 

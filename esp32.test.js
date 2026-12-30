@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {createEsp32, esp32Profiles} from './esp32.js'
 import {parseBytes} from './trace.js'
+import {createLab} from './lab.js'
+import {gpioGuest} from './tools/esp32-gpio.mjs'
 
 for (const [id, mhz] of Object.entries({esp32: 240, esp32c3: 160, esp32c5: 240, esp32c6: 160, esp32p4: 360, esp32s3: 240})) {
   test(id + ' boots the selected model and executes through the UART store', async () => {
@@ -184,5 +186,46 @@ test('C3 guest reset ROM reads the supplied flash through SPI1, then writes UART
     for (let i = 0; i < 8; i++) cpu.step()
     assert.equal(cpu.step(), 'halted')
     assert.deepEqual(events, [['UART0', byte]])
+  }
+})
+
+function assertPulses(state, pin, first) {
+  assert.equal(state.reason, 'halted')
+  assert.equal(state.retired, state.steps)
+  assert.equal(state.registers['gpio' + pin], 0)
+  assert.deepEqual(state.events, [first, first + 8].flatMap(step => [
+    {step, port: 'GPIO' + pin, value: 1},
+    {step: step + 2, port: 'UART0', value: 1 << pin},
+    {step: step + 3, port: 'GPIO' + pin, value: 0},
+    {step: step + 5, port: 'UART0', value: 0}
+  ]))
+}
+
+test('C3 direct application selects a GPIO from UART RX and reports the output latch', async () => {
+  const {app} = gpioGuest()
+  for (const [input, pin] of [['00', 4], ['01', 5]]) {
+    const lab = await createLab('esp32c3', app, {firmware: true})
+    lab.input(input)
+    const high = lab.run(10)
+    assert.equal(high.registers['gpio' + pin], 1)
+    assert.equal(high.firmware.format, 'esp-app')
+    assert.equal(high.firmware.entry, 0x40380040)
+    const result = lab.run(30)
+    assert.equal(result.steps, 26)
+    assertPulses(result, pin, 10)
+  }
+})
+
+test('C3 reset ROM selects a GPIO from SPI flash independently of the direct app', async () => {
+  const {flash, rom} = gpioGuest()
+  for (const [selector, pin] of [[1, 5], [0, 4]]) {
+    const lab = await createLab('esp32c3', flash.with(0x12000, selector), {firmware: true, flash: true, rom})
+    // The app would use this opposite selection from UART0 instead.
+    lab.input(selector ? '00' : '01')
+    const result = lab.run(40)
+    assert.equal(result.firmware.boot, 'rom')
+    assert.equal(result.firmware.entry, 0x40000000)
+    assert.equal(result.steps, 31)
+    assertPulses(result, pin, 15)
   }
 })

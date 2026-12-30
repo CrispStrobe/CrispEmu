@@ -206,6 +206,8 @@ export async function createEsp32(id, bytes, emit, options = {}) {
   const board = encoder.encode(id === 'esp32s3' ? 'none' : id)
   const e = transfer(board, (ptr, len) => w.esp32sim_new(ptr, len, flashMiB, 0))
   if (!e) throw Error(message || 'ESP32 board creation failed')
+  const gpio = id === 'esp32c3'
+  if (gpio && w.esp32sim_bw_board_enable(e)) throw Error(message || 'ESP32-C3 GPIO bridge failed')
   for (const [kind, data] of [[0, rom], [3, app], [5, flash]]) {
     if (!data) continue
     message = ''
@@ -217,6 +219,25 @@ export async function createEsp32(id, bytes, emit, options = {}) {
 
   const last = {}
   function drain() {
+    if (gpio) {
+      // The supplier bridge packs each change as u64 cycle, u8 pin, u8
+      // level and two reserved bytes. The lab timestamps events by step.
+      const size = w.esp32sim_bw_gpio_take(e)
+      if (size % 12) throw Error('Incomplete ESP32-C3 GPIO record')
+      if (size) {
+        const records = new Uint8Array(w.memory.buffer, w.esp32sim_bw_gpio_ptr(e), size)
+        for (let i = 0; i < size; i += 12) {
+          const pin = records[i + 8], level = Number(Boolean(records[i + 9]))
+          last['gpio' + pin] = level
+          emit('GPIO' + pin, level)
+        }
+      }
+      // UART bytes continue to come from the normal lossless serial events.
+      // Consume the duplicate board queues so they cannot grow across runs.
+      w.esp32sim_bw_uart_tx_take(e)
+      w.esp32sim_bw_rmt_take(e)
+      w.esp32sim_bw_spi_take(e)
+    }
     const count = w.esp32sim_out_take(e)
     for (let i = 0; i < count; i++) {
       if (w.esp32sim_out_kind(e, i) !== 1) continue

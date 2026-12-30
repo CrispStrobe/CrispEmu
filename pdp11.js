@@ -138,3 +138,90 @@ export async function createPdp11(id, bytes, emit, options = {}) {
     }
   }
 }
+
+export function validateV7Command(line) {
+  if (typeof line !== 'string' || !line.trim() || !/^[ -~]{1,128}$/.test(line))
+    throw Error('Enter one V7 shell command of up to 128 printable ASCII characters')
+}
+
+// UNIX V7 needs a writable system disk. Run only on a private copy and
+// checkpoint the shell at its prompt. Each command runs in a fresh SIMH
+// instance, with the previous disk and SAVE committed together on success.
+// Call this in a worker with a wall-clock deadline, like the stepping API.
+export async function createV7Console(diskImage) {
+  if (!(diskImage instanceof Uint8Array) || diskImage.length !== RL02_BYTES)
+    throw Error('Expected a ' + RL02_BYTES + ' byte UNIX V7 RL02 image')
+  let disk = Uint8Array.from(diskImage)
+  let checkpoint, busy = false
+
+  async function run(command) {
+    const start = performance.now()
+    const {default: create} = await import('./engines/pdp11/pdp11.mjs')
+    const token = 'V7' + crypto.getRandomValues(new Uint32Array(2)).join('')
+    const lines = ['set cpu 11/45', 'set cpu u18', 'set rl0 rl02,noautosize']
+    const limit = 'set runlimit 30000000'
+    let transcript = ''
+    const write = byte => {
+      if (transcript.length >= 128 * 1024) throw Error('V7 console output limit exceeded')
+      transcript += String.fromCharCode(byte)
+    }
+    const vm = await create({noInitialRun: true, stdin: () => null, stdout: write, stderr: write})
+    const script = (path, commands) => vm.FS.writeFile(path, commands.join('\n') + '\n')
+    vm.FS.writeFile('/rl02.dsk', disk)
+    script('/save.ini', ['set norunlimit', 'save /next.sav', 'quit'])
+    const prompt = 'expect "# " do /save.ini'
+    if (!checkpoint) {
+      // The boot block and the secondary loader have different prompts.
+      script('/tty.ini', [prompt, 'send "stty -echo erase \'^H\' kill \'^U\'\\r"', 'go'])
+      lines.push('attach rl0 /rl02.dsk', limit, 'expect "@" send "boot\\r"; go',
+        'expect ": " send "rl(0,0)rl2unix\\r"; go', 'expect "# " do /tty.ini', 'boot rl0')
+    } else {
+      vm.FS.writeFile('/previous.sav', checkpoint)
+      // Do not mistake "# " in command output for a prompt. Wait for the
+      // shell's status line first. Hex escapes keep guest text out of SIMH
+      // command parsing, including quotes and percent substitutions.
+      script('/status.ini', [prompt, 'go'])
+      const input = command + '; echo ' + token + '-$?\r'
+      const encoded = Array.from(input, c => '\\x' + c.charCodeAt(0).toString(16).padStart(2, '0')).join('')
+      lines.push('restore /previous.sav', limit, 'echo ' + token, 'expect "' + token + '-" do /status.ini',
+        'send "' + encoded + '"', 'go')
+    }
+    script('/console.ini', [...lines, 'quit'])
+    const begin = performance.now()
+    const rc = vm.callMain(['/console.ini'])
+    const simhMs = Math.round(performance.now() - begin)
+    const text = transcript.replace(/\r\n|\n\r|\r/g, '\n')
+    if (rc || !vm.FS.analyzePath('/next.sav').exists || !text.endsWith('# Goodbye\n'))
+      throw Error('V7 did not return to the shell prompt: ' + text.slice(-200).trim())
+    let output, exitCode
+    if (!checkpoint) {
+      const first = text.indexOf('@boot\n')
+      if (first < 0 || !text.includes('rl(0,0)rl2unix')) throw Error('Unexpected V7 boot sequence')
+      output = text.slice(first, -'Goodbye\n'.length)
+    } else {
+      const marker = token + '\n'
+      const first = text.indexOf(marker)
+      const status = text.match(new RegExp(token + '-([0-9]{1,3})\\n# Goodbye\\n$'))
+      if (first < 0 || !status || Number(status[1]) > 255) throw Error('Missing V7 command status')
+      output = text.slice(first + marker.length, status.index).replace(/\n$/, '')
+      exitCode = Number(status[1])
+    }
+    const nextDisk = vm.FS.readFile('/rl02.dsk')
+    const nextSave = vm.FS.readFile('/next.sav')
+    if (nextDisk.length !== RL02_BYTES || !nextSave.length) throw Error('Incomplete V7 checkpoint')
+    disk = nextDisk
+    checkpoint = nextSave
+    return {output, exitCode, elapsedMs: Math.round(performance.now() - start), simhMs,
+      checkpointBytes: checkpoint.length}
+  }
+
+  return {
+    boot: await run(),
+    async command(line) {
+      if (busy) throw Error('A V7 command is already running')
+      validateV7Command(line)
+      busy = true
+      try { return await run(line) } finally { busy = false }
+    }
+  }
+}

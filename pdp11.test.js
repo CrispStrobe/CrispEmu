@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {createPdp11, pdp11Profiles, RL02_BYTES, rl02Demo} from './pdp11.js'
+import {createPdp11, pdp11Profiles, RL02_BYTES, rl02Demo, createV7Console, validateV7Command} from './pdp11.js'
 import {parseBytes} from './trace.js'
 
 test('SIMH records the MOV operand, RAM change and HALT as separate steps', async () => {
@@ -93,4 +93,12 @@ test('RL02 boot steps SIMH’s bootstrap and runs the disk program at zero', asy
 
 test('RL02 boot rejects missing media', async () => {
   await assert.rejects(createPdp11('pdp11', null, assert.fail, {boot: true}), /requires an RL02/)
+})
+
+test('V7 console checks media and command bounds before launching SIMH', async () => {
+  await assert.rejects(createV7Console(new Uint8Array(512)), /UNIX V7 RL02/)
+  for (const bad of [null, '', '  ', 'ls\npwd', 'ls\r', 'ls\0', 'é', 'x'.repeat(129)])
+    assert.throws(() => validateV7Command(bad), /printable ASCII/)
+  validateV7Command('x'.repeat(128))
+  validateV7Command('echo "V7 # ready"')
 })

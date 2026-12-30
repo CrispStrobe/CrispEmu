@@ -8,7 +8,7 @@ Try **Instruction trace → Run** twice, then select step 2. RAM at $4000 goes b
 
 ## Downloads
 
-[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.9.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.9.0)
+[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.10.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.10.0)
 
 The portable ZIP needs Node for the CLI or a local web server for the GUI. The Mac preview bundles Node. From its extracted directory, run `./crispemu gui` or `./crispemu countdown 8`. It is a terminal launcher with a browser interface and is unsigned. Use the source or portable build if macOS blocks it.
 
@@ -123,7 +123,11 @@ trailers. For hardware reset entry, attach a matching **Reset ROM ELF**
 (up to 4 MiB) after mounting flash. Classic ESP32 requires it. These files
 come from you. The simulator supplies no vendor ROM services. The API
 uses `{firmware: true, flash: true, rom}` with optional ROM bytes. Raw binaries still use **Open binary**. The API
-accepts `{firmware: true}`. Unload returns to the previous raw code.
+accepts `{firmware: true}`. Unload returns to the previous raw code. On C3 the lab reports
+GPIO output transitions. Run the original [GPIO fixture](tools/esp32-gpio.mjs)
+from a source checkout to create a direct application and a separate reset
+ROM. The application reads UART input to select GPIO4 or GPIO5. The reset
+ROM reads the corresponding selector from SPI flash.
 
 8085 accepts hex input ports 00–FF (`IN01=2A`) and interrupts `TRAP`,
 `RST55`, `RST65` and `RST75`. Send an enabled interrupt to wake HLT.
@@ -156,8 +160,20 @@ Select **Boot RL0** after mounting a bootable disk, or add `--boot` without
 a program. The API uses `createLab('pdp11', null, {diskImage, boot: true})`.
 Step from SIMH’s bootstrap at octal 02002 or break at PC 0 to inspect the
 handoff after the first four sectors load. The debugger file view shows the
-original disk bytes. A synthetic boot sector is tested. Full OS startup
-and writable system disks remain unqualified.
+original disk bytes. A synthetic boot sector is tested. The stepping lab keeps RL02 media read-only.
+
+The separate UNIX V7 console boots the reviewed RL02 kit to its root
+shell. Commands in one invocation share the guest's working directory
+and private disk copy. Each result includes elapsed time, SIMH time,
+output and exit status. Supply the original raw image from the
+[Media Lab kit](https://github.com/CrispStrobe/brickwright-media-lab/tree/d8b9d8c97f9bb69ef52cdde4b29f76cd256a4dbb/projects/pdp11-unix-v7).
+The API exposes `createV7Console(diskImage)` from pdp11.js for a worker
+with a wall-clock deadline.
+
+```sh
+node crispemu.js v7 --disk unix_v7_rl.dsk --command 'cd /bin' --command 'pwd'
+node tools/pdp11-v7.mjs /path/to/unix_v7_rl.dsk
+```
 
 For repeated bounded execution use `session.advance(1000)` to return the
 stop reason and `session.snapshot()` when the host needs updated state.
@@ -189,6 +205,14 @@ rv32 and rv32uart. Wired x86 still uses its bus solver.
 node crispemu.js lab --cpu cpm64k --system cpm22-64k.bin --prompt --input DIR --input LAB --save-disk work.dsk
 node crispemu.js lab --cpu cpm64k --disk work.dsk --prompt --input DIR
 ```
+
+Crispwright and CrispEmu use the cw-board Z80 and CP/M runtime. To verify
+the pinned modules and exchange a live drive between the apps, run
+`node tools/check-shared-cpm.mjs /path/to/crispwright /path/to/cw-board`.
+Use a Crispwright checkout with its locked dependencies installed. The
+probe assembles a Z80 program, starts it through the Code launch handler,
+sends a Controller key, hits an address breakpoint and reopens the disk in
+both apps. Pass an extracted portable release as the optional third path.
 
 Each prompt request runs at most 500,000 steps in chunks of 10,000,
 checking for a line ending at the drive A prompt. Interactive programs
