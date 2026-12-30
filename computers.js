@@ -43,7 +43,7 @@ async function kim1(bytes, emit) {
   }
 }
 
-async function cpm(bytes, emit, system) {
+async function cpm(bytes, emit, {system, diskImage}) {
   const {Z80Machine, CPM64K} = await import('./pc-emulator/src/z80-machine.js')
   const {disasmZ80} = await import('./engines/computers/z80-disasm.js')
   if (bytes.length > 0xe300) throw Error('Program must fit between $0100 and $E400')
@@ -53,16 +53,23 @@ async function cpm(bytes, emit, system) {
     if (v === 8) display = display.slice(0, -1)
     else if (v === 10 || (v >= 32 && v < 127)) display = (display + String.fromCharCode(v)).slice(-2048)
   }
-  let m
-  if (system) {
+  let m, disk
+  if (system || diskImage !== undefined) {
     const {createCpmSystem, SYS_LEN} = await import('./engines/computers/cpm-system.js')
+    if (diskImage !== undefined) {
+      if (!(diskImage instanceof Uint8Array)) throw Error('Expected CP/M disk bytes')
+      system ??= diskImage.subarray(0, SYS_LEN)
+    }
     if (!(system instanceof Uint8Array) || (system.length !== SYS_LEN && system.length !== 5683))
       throw Error('Use a 5632 or 5683 byte CP/M 2.2 CCP+BDOS image for 64K')
     const url = new URL('./engines/computers/bios.bin', import.meta.url)
     const bios = url.protocol === 'file:' ? new Uint8Array(await (await import('node:fs/promises')).readFile(url)) :
       new Uint8Array(await (await fetch(url)).arrayBuffer())
     if (bios.length !== 527) throw Error('Could not load CP/M BIOS')
-    m = createCpmSystem({Z80Machine, CPM64K, bios, ccpBdos: system, files: {'LAB.COM': bytes}, onSerial}).machine
+    const media = diskImage ? {diskImage} : {files: {'LAB.COM': bytes}}
+    const computer = createCpmSystem({Z80Machine, CPM64K, bios, ccpBdos: system, ...media, onSerial})
+    m = computer.machine
+    disk = computer.disk
   } else {
     m = new Z80Machine(CPM64K, {onSerial})
     m.mem.set(bytes, 0x100)
@@ -73,6 +80,7 @@ async function cpm(bytes, emit, system) {
   const {cpu} = m
   const serial = m.chips.acia1
   return {
+    diskImage: disk && (() => disk.slice()),
     pc: () => cpu.pc, memory: () => m.mem,
     decode: () => disasmZ80(a => m.mem[a & 65535], cpu.pc).text,
     input(value) {
@@ -89,7 +97,7 @@ async function cpm(bytes, emit, system) {
 }
 
 export async function createComputer(id, bytes, emit, options = {}) {
-  if (id === 'cpm64k') return cpm(bytes, emit, options.system)
+  if (id === 'cpm64k') return cpm(bytes, emit, options)
   if (!Object.hasOwn(computerProfiles, id)) throw Error('Unknown computer')
   if (!(bytes instanceof Uint8Array) || !bytes.length) throw Error('Choose a nonempty binary')
   if (id === 'kim1') return kim1(bytes, emit)
@@ -119,6 +127,11 @@ export async function createComputer(id, bytes, emit, options = {}) {
     decode() {
       const mem = this.memory()
       return disasmZ80(a => mem[a & 65535], cpu.pc).text
+    },
+    peek(address) {
+      if (banked && address < 0x4000) return m.roms[m._bank.rom][address]
+      if (banked && address >= 0xc000) return m.pages[m._bank.page][address - 0xc000]
+      return m.mem[address]
     },
     memory() {
       if (!banked) return m.mem

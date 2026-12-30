@@ -2,13 +2,13 @@
 
 [Run the demo](https://crispstrobe.github.io/CrispEmu/) · [Processor lab](https://crispstrobe.github.io/CrispEmu/lab.html) · [Instruction debugger](https://crispstrobe.github.io/CrispEmu/trace.html) · [CPU ROM runner](https://crispstrobe.github.io/CrispEmu/cpu-cores/demo/) · [386 PC](https://crispstrobe.github.io/CrispEmu/pc-emulator/player/)
 
-Compare a program on **W65C02, NMOS 6502 and Z80**, inspect the instructions that changed a byte, or boot a **functional 80386 AT**. The [47 lab profiles](MACHINES.md) include KIM-1, ZX Spectrum, Searle Z80, a CP/M board, a PDP-11 trace, five ESP32 variants, ATmega AVR, STM32, RP2040, ESP8266, 8052, 68000, 8085, CDP1802, 8086, 8088, RV32IMA, 8051, STC devices, a 6809 trainer, six teaching profiles and functional or wired x86 execution. CrispEmu runs in a browser and from the command line. The examples include their own small programs. No OS image or account is required.
+Compare a program on **W65C02, NMOS 6502 and Z80**, inspect the instructions that changed a byte, or boot a **functional 80386 AT**. The [53 lab profiles](MACHINES.md) include KIM-1, ZX Spectrum, Searle Z80, a CP/M board, resumable PDP-11 execution, six ESP32 variants, ATmega AVR, STM32, RP2040, ESP8266, 8052, 68000, 8085, CDP1802, 8086, 8088, RV32IMA, 8051, STC devices, a 6809 trainer, six teaching profiles and functional or wired x86 execution. CrispEmu runs in a browser and from the command line. The examples include their own small programs. No OS image or account is required.
 
 Try **Instruction trace → Run** twice, then select step 2. RAM at $4000 goes back from 7 to 8. Choose **Latest** to return to the stopped CPU. In **386 PC**, start the built-in demo and send text over COM1 to see it echoed.
 
 ## Downloads
 
-[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.6.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.6.0)
+[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.7.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.7.0)
 
 The portable ZIP needs Node for the CLI or a local web server for the GUI. The Mac preview bundles Node. From its extracted directory, run `./crispemu gui` or `./crispemu countdown 8`. It is a terminal launcher with a browser interface and is unsigned. Use the source or portable build if macOS blocks it.
 
@@ -81,7 +81,9 @@ classic worker. See [lab sources and licenses](engines/NOTICE.md).
 
 ### Inspect execution
 
-Open **Debugger** in the lab. Enter a hexadecimal PC under **Break at PC**.
+Open **Debugger** in the lab. Enter up to 16 comma-separated hexadecimal PCs.
+**Watch** stops after a live byte changes. Writing the same value does
+not trigger a stop. **Refresh** inspects memory without advancing the CPU.
 Use Run to stop before the instruction. Run again to execute it and stop on
 the next visit. **Last 64 steps** records the PCs visited in order. **Inspect**
 shows up to 32 bytes. The result labels the data as live memory or the original
@@ -89,7 +91,8 @@ binary file. Peripheral reads never take place just to refresh this view.
 AVR uses word PCs and byte addresses for data. On x86 enter IP or EIP.
 
 ```sh
-node crispemu.js lab --cpu i8085 --break 2 --history --memory 0
+node crispemu.js lab --cpu i8085 --break 2,5 --history --memory 0
+node crispemu.js lab --cpu i8085 --hex '3E 2A 32 00 20 76' --watch 2000 --memory 2000
 node crispemu.js lab --cpu atmega328p --input PB0=1 --hex '03 B1 05 B9 FF CF'
 node crispemu.js lab --cpu rv32uart --input 41 --hex 'B7 00 00 10 03 C5 00 00 23 80 A0 00 73 00 10 00'
 node crispemu.js lab --cpu pdp11
@@ -97,8 +100,16 @@ node crispemu.js lab --cpu pdp11
 
 The debugger offers next-instruction text on the functional real-mode x86
 boards, Z80 machines, MCS-48, CP1, 6507 ROM and captured PDP-11 steps.
-ESP32 exposes counters and UART events only. The PDP-11/45 captures up to
-128 SIMH steps at startup. Reset starts a fresh trace. Its RAM 0500 event
+ESP32 accepts hex UART0 input and exposes counters and UART events.
+Classic ESP32 starts raw LX6 code at 0x40000400 without vendor ROM services.
+ATmega accepts a decimal byte with `RX=65` on its first USART or
+`RX3=65` on USART3 where present. The model supports one outgoing frame
+per port and no 9-bit mode, double buffering or electrical serial pins.
+
+PDP-11/45 buffers up to 256 SIMH steps initially. The GUI, CLI and
+`await session.runAsync(300)` can resume from a saved simulator state
+for one additional batch of up to 1024 steps per call. Synchronous calls
+stop at the buffer boundary. Reset starts over. The RAM 0500 event
 uses octal notation. The debugger address controls always use hex.
 
 For repeated bounded execution use `session.advance(1000)` to return the
@@ -121,11 +132,15 @@ rv32 and rv32uart. Wired x86 still uses its bus solver.
   runs the raw demo at $0100 by default. To boot CP/M, select your
   64K CP/M 2.2 CCP+BDOS image (5632 or 5683 bytes), then **Run to A>**.
   Send `DIR` and `LAB`. The current binary becomes LAB.COM on drive A.
-  The supplied demo prints an asterisk. Reset rebuilds the volatile disk.
+  The supplied demo prints an asterisk. Use **Save disk** before resetting
+  or leaving. Reopen the 256256-byte disk instead of supplying a new program.
+  Reset restores the initial disk. The CLI refuses to overwrite an existing
+  file. API clients can pass `diskImage` and export with `session.saveDisk()`.
   The BIOS is included. The operating system is supplied separately.
 
 ```sh
-node crispemu.js lab --cpu cpm64k --system cpm22-64k.bin --prompt --input DIR --input LAB
+node crispemu.js lab --cpu cpm64k --system cpm22-64k.bin --prompt --input DIR --input LAB --save-disk work.dsk
+node crispemu.js lab --cpu cpm64k --disk work.dsk --prompt --input DIR
 ```
 
 Each prompt request runs at most 500,000 steps in chunks of 10,000,

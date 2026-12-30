@@ -15,6 +15,7 @@ const programs = {
   searle: ['3E 29 D3 81 76','ACIA','a',41],
   ...Object.fromEntries(['esp32c3','esp32c5','esp32c6','esp32p4'].map(id =>
     [id, [profiles[id][1].replace('A0 02','90 02'), 'UART0','uart0',41]])),
+  esp32: [profiles.esp32[1].replace('2A','29'),'UART0','uart0',41,'limit'],
   esp32s3: [profiles.esp32s3[1].replace('2A','29'),'UART0','uart0',41,'limit'],
   ...Object.fromEntries(Object.keys(avrProfiles).map(id => [id, ['0F EF 04 B9 09 E2 05 B9 FF CF', 'PORTB', 'r16', 41, 'limit']])),
   ...Object.fromEntries(['stm32f030', 'stm32g030'].map(id => [id, [profiles[id][1].replace('2A 20', '29 20'), 'GPIOA ODR', 'r0', 41]])),

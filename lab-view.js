@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+import {CPM_DISK_SIZE} from './engines/computers/cpm-system.js'
 import {inputPrompt, imageLimit, profiles} from './lab.js'
 import {isWired} from './boards.js'
 import {listings} from './trainers.js'
@@ -7,12 +8,13 @@ import {parseBytes} from './trace.js'
 const get = id => document.getElementById(id)
 const cpu = get('cpu'), bytes = get('bytes')
 const hex = n => n.toString(16).toUpperCase().padStart(2, '0')
-let system, worker, timer, version = 0
+let system, diskImage, worker, timer, version = 0
 function busy(on) {
   get('reply').hidden = true
   get('step').disabled = get('run').disabled = on
   get('stop').disabled = !on
-  get('prompt-run').disabled = on
+  get('prompt-run').disabled = get('inspect').disabled = on
+  get('save-disk').disabled = on || !worker || !(system || diskImage)
   if (!on) clearTimeout(timer)
 }
 function clear(message = 'Ready') {
@@ -34,8 +36,16 @@ function fail(message) {
   get('error').textContent = message
 }
 function show(state) {
-  busy(false)
+  if (!state.disk) busy(false)
   if (state.error) return fail(state.error)
+  if (state.disk) {
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(new Blob([state.disk], {type: 'application/octet-stream'}))
+    link.download = 'drive-a.dsk'
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+    return
+  }
   get('error').textContent = state.fault || ''
   const decimal = state.id === 'cardiac'
   get('format').textContent = 'Registers · ' + (decimal ? 'decimal' : 'hex')
@@ -49,11 +59,12 @@ function show(state) {
     screen.getContext('2d').putImageData(new ImageData(rgba, width, height), 0, 0)
   }
   const lines = []
+  if (state.change) lines.push('Watch $' + hex(state.change.address) + '  $' + hex(state.change.before) + ' → $' + hex(state.change.after))
   if (state.instruction) lines.push('Next  ' + state.instruction)
   if (state.memory) lines.push(state.memory.space + ' $' + hex(state.memory.start) + '  ' + state.memory.bytes.map(hex).join(' '))
   if (state.history) lines.push('PC  ' + state.history.map(hex).join(' → '))
   get('inspection').textContent = lines.join('\n')
-  const serial = ['ready', 'limit', 'breakpoint'].includes(state.reason) && inputPrompt(state.id)
+  const serial = ['ready', 'limit', 'breakpoint', 'watchpoint'].includes(state.reason) && inputPrompt(state.id)
   if (serial || (state.reason === 'waiting' && ['cardiac', 'microtronic'].includes(state.id))) {
     get('prompt').textContent = serial || (decimal ? 'Input card (−999 to 999)' : 'Key (0–F)')
     get('reply').hidden = false
@@ -71,6 +82,7 @@ function show(state) {
     ).join('\n') || 'No completed transfers'
     bus.scrollTop = bus.scrollHeight
   }
+  if (state.bufferedUntil != null) stats.push('Buffered to step ' + state.bufferedUntil)
   if (state.cycles != null) stats.push(state.cycles + ' cycles')
   if (state.retired != null) stats.push(state.retired + ' retired')
   if (state.flash) stats.push(state.flash / 1024 + ' KiB code')
@@ -93,35 +105,38 @@ function execute(limit, input, prompt = false) {
   version++
   try {
     if (!Number.isInteger(limit) || limit < 0 || limit > 10000) throw Error('Choose 1–10000 steps')
-    const message = {limit, input, prompt, debug: {breakpoint: get('breakpoint').value.trim(),
+    const message = {limit, input, prompt, debug: {watch: get('watch').value.trim(), breakpoint: get('breakpoint').value.trim(),
       memory: get('memory').value.trim(), history: get('history').checked}}
     if (!worker) {
       message.id = cpu.value
-      if (system) message.options = {system}
+      if (system || diskImage) message.options = {system, diskImage}
       if (isWired(cpu.value)) message.options = {
         phase: get('phase').checked, solver: get('solver').value,
         disconnect: get('disconnect').checked, hold: get('hold').valueAsNumber
       }
-      message.bytes = listings[cpu.value] ? bytes.value : parseBytes(bytes.value, imageLimit(cpu.value))
+      message.bytes = diskImage ? parseBytes(profiles.cpm64k[1]) : listings[cpu.value] ? bytes.value : parseBytes(bytes.value, imageLimit(cpu.value))
       const active = worker = new Worker(new URL('./lab-worker.js', import.meta.url))
       active.onmessage = event => { if (worker === active) show(event.data) }
       active.onerror = event => { if (worker === active) fail(event.message || 'Worker failed') }
     }
     busy(true)
     get('status').value = 'Running…'
-    timer = setTimeout(() => fail('Instruction deadline exceeded'), 15000)
+    timer = setTimeout(() => fail('Instruction deadline exceeded'), cpu.value === 'pdp11' ? 45000 : 15000)
     worker.postMessage(message)
   } catch (error) { fail(error.message) }
 }
 function example() {
   clear()
   const [, program, hint] = profiles[cpu.value]
-  get('breakpoint').value = get('memory').value = ''
+  get('watch').value = get('breakpoint').value = get('memory').value = ''
   get('history').checked = false
   get('history').disabled = get('breakpoint').disabled = cpu.value.startsWith('esp32')
   get('memory').disabled = Boolean(listings[cpu.value])
   get('prompt-run').hidden = true
-  system = undefined
+  diskImage = system = undefined
+  get('media').textContent = 'Supply a system to build a new disk or mount an existing CP/M disk.'
+  bytes.disabled = get('file').disabled = false
+  get('disk').value = ''
   get('system').value = ''
   get('system-label').hidden = cpu.value !== 'cpm64k'
   get('wiring').hidden = !isWired(cpu.value)
@@ -142,29 +157,38 @@ bytes.oninput = () => clear()
 for (const name of ['phase', 'disconnect', 'solver', 'hold']) get(name).oninput = () => clear()
 get('reply').onsubmit = event => {
   event.preventDefault()
-  execute(get('limit').valueAsNumber, get('answer').value, Boolean(system))
+  execute(get('limit').valueAsNumber, get('answer').value, Boolean(system || diskImage))
 }
+get('inspect').onclick = () => execute(0)
 get('run').onclick = () => execute(get('limit').valueAsNumber || NaN)
 get('step').onclick = () => execute(1)
 get('stop').onclick = () => clear('Stopped')
 get('reset').onclick = () => { clear(); execute(0) }
 get('prompt-run').onclick = () => execute(10000, undefined, true)
-get('system').onchange = async event => {
-  clear()
-  const ticket = version
-  get('prompt-run').hidden = true
-  system = undefined
+get('save-disk').onclick = () => worker?.postMessage({saveDisk: true})
+for (const name of ['system', 'disk']) get(name).onchange = async event => {
   const [file] = event.target.files
+  event.target.value = ''
   if (!file) return
+  const mount = name === 'disk'
+  const ticket = ++version
   try {
-    if (![5632, 5683].includes(file.size)) throw Error('Expected a 5632 or 5683 byte CCP+BDOS image')
+    if (mount ? file.size !== CPM_DISK_SIZE : ![5632, 5683].includes(file.size))
+      throw Error(mount ? 'Expected a ' + CPM_DISK_SIZE + ' byte drive image' : 'Expected a 5632 or 5683 byte CCP+BDOS image')
     const data = new Uint8Array(await file.arrayBuffer())
     if (ticket !== version) return
+    if (data.length !== file.size) throw Error('Incomplete file')
+    system = mount ? undefined : data
+    diskImage = mount ? data : undefined
+    bytes.disabled = get('file').disabled = mount
+    get('media').textContent = (mount ? 'Mounted ' : 'New drive with LAB.COM using ') + file.name +
+      '. Save before resetting or leaving this machine. Reset reloads the original image.'
     get('prompt-run').hidden = false
-    system = data
     get('limit').value = 10000
-    clear('System image ready')
-  } catch (error) { if (ticket === version) fail(error.message) }
+    clear(mount ? 'Drive A ready' : 'System image ready')
+  } catch (error) {
+    if (ticket === version) get('error').textContent = error.message
+  }
 }
 get('file').onchange = async event => {
   const [file] = event.target.files

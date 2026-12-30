@@ -94,7 +94,7 @@ final class Check: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
             document.body.append(frame)
             const get = id => frame.contentDocument?.getElementById(id)
             if (link.id === 'lab-link') {
-                await until(() => get('cpu')?.options.length >= 47, 'processor list')
+                await until(() => get('cpu')?.options.length >= 53, 'processor list')
                 // A background web view can throttle timers to seconds per poll.
                 const action = name => new Promise(resolve => {
                     const observer = new MutationObserver(() => {

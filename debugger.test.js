@@ -75,3 +75,49 @@ test('CP/M board raw mode has no implicit OS, bad media is refused', async () =>
   assert.equal(s.run(10).display, '*')
   await assert.rejects(lab('cpm64k', undefined, {system: new Uint8Array(512)}), /CCP/)
 })
+
+test('inspection preserves a pending resume across multiple breakpoints', async () => {
+  const s = await lab('i8085', '3E 2A 32 00 20 C3 02 00')
+  const debug = {breakpoint: '0, 2, 5', history: true}
+  assert.equal(s.run(4, debug).steps, 0)
+  assert.equal(s.inspect({memory: '0'}).memory.bytes[1], 42)
+  assert.equal(s.run(4, debug).steps, 1)
+  assert.deepEqual(s.inspect(debug).history, [0])
+  assert.equal(s.run(4, debug).registers.pc, 5)
+  assert.deepEqual(s.run(4, debug).history, [0, 2, 5])
+  assert.throws(() => s.run(4, {breakpoint: '3,,8'}))
+})
+
+test('watchpoints stop after change and ignore stores of the same value', async () => {
+  const s = await lab('i8085', '3E 2A 32 00 20 C3 02 00')
+  const first = s.run(12, {watch: '2000'})
+  assert.equal(first.reason, 'watchpoint')
+  assert.equal(first.steps, 2)
+  assert.deepEqual(first.change, {address: 8192, before: 0, after: 42})
+  assert.equal(s.run(12, {watch: '2000'}).reason, 'limit')
+  assert.throws(() => s.run(1, {watch: '10000'}))
+  const noMemory = await lab('8051')
+  assert.throws(() => noMemory.run(1, {watch: '0'}), /live memory/)
+})
+
+test('a Spectrum 128K bank change can trip a logical memory watchpoint', async () => {
+  const rom = new Uint8Array(32768)
+  rom.set([1, 253, 127, 62, 19, 237, 121])
+  rom[16384] = 77
+  const s = await createLab('spectrum128', rom)
+  assert.equal(s.run(5, {watch: '0'}).change.after, 77)
+})
+
+test('saved CP/M disks are isolated from the session and carry the boot tracks', async () => {
+  const system = new Uint8Array(5632).fill(42)
+  const s = await lab('cpm64k', undefined, {system})
+  const diskImage = s.saveDisk()
+  diskImage[10000] = 17
+  assert.notEqual(s.saveDisk()[10000], 17)
+  const reopened = await lab('cpm64k', undefined, {diskImage})
+  assert.deepEqual(reopened.saveDisk(), diskImage)
+  diskImage[0]++
+  assert.equal(reopened.saveDisk()[0], 42)
+  await assert.rejects(lab('cpm64k', undefined, {system, diskImage}), /different CCP/)
+  await assert.rejects(lab('cpm64k', undefined, {diskImage: diskImage.slice(0, 9000)}), /disk image/)
+})

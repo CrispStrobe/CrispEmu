@@ -167,7 +167,8 @@ async function machine(id, bytes, emit, options) {
 }
 
 export function inputPrompt(id) {
-  if (Object.hasOwn(avrProfiles, id)) return 'Drive pin (PB0=1 or PB0=0)'
+  if (Object.hasOwn(avrProfiles, id)) return 'Drive PB0=1 or send RX=65'
+  if (Object.hasOwn(esp32Profiles, id)) return 'UART0 byte (00–FF)'
   if (id === 'm6809' || id === 'searle') return 'ACIA byte (00–FF)'
   if (['m68000', 'rv32uart'].includes(id)) return 'UART byte (00–FF)'
   if (id === 'kim1') return 'Port B (00–FF)'
@@ -179,7 +180,7 @@ export const imageLimit = id => avrFlashSize(id) ?? 65536
 
 export async function createLab(id, bytes, options = {}) {
   if (!Object.hasOwn(profiles, id)) throw Error('Unknown processor')
-  if (options.system && id !== 'cpm64k') throw Error('System image requires the CP/M 64K board')
+  if ((options.system || options.diskImage !== undefined) && id !== 'cpm64k') throw Error('System image requires the CP/M 64K board')
   if (options.decodeCache === false && !['rv32', 'rv32uart'].includes(id)) throw Error('Uncached execution requires RV32')
   const listing = typeof bytes === 'string'
   if (listing && (!Object.hasOwn(listings, id) || !bytes.trim() || bytes.length > 65536))
@@ -197,29 +198,35 @@ export async function createLab(id, bytes, options = {}) {
   const snapshot = () => ({id, steps, reason, fault, ...cpu.read(), events: structuredClone(events.length < 64 || !cursor ? events : events.slice(cursor).concat(events.slice(0, cursor)))})
   function execute(limit, control) {
     if (!Number.isInteger(limit) || limit < 1 || limit > 10000) throw Error('Choose 1–10000 steps')
-    if (!['ready', 'limit', 'breakpoint'].includes(reason)) return reason
+    if (!['ready', 'limit', 'breakpoint', 'watchpoint'].includes(reason)) return reason
     reason = 'limit'
     for (let i = 0; i < limit; i++) {
+      if (cpu.needsBatch?.()) break
       if (control.before && control.before(i)) { reason = 'breakpoint'; break }
       let stop
       try { stop = cpu.step() }
       catch (error) { reason = 'fault'; fault = error.message || String(error); break }
       // CARDIAC retries INP at the same PC until a card is available.
       if (id !== 'cardiac' || stop !== 'waiting') steps++
-      if (stop) { reason = stop; break }
+      const changed = control.after?.()
+      if (stop || changed) { reason = stop || 'watchpoint'; break }
     }
     return reason
   }
   return {
     snapshot,
+    saveDisk() {
+      if (!cpu.diskImage) throw Error('No CP/M disk mounted')
+      return cpu.diskImage()
+    },
     advance(limit = 100) { return execute(limit, prepare()) },
     input(value) {
-      if (!cpu.input || (inputPrompt(id) ? !['ready', 'limit', 'breakpoint'].includes(reason) : reason !== 'waiting')) throw Error('No input requested')
+      if (!cpu.input || (inputPrompt(id) ? !['ready', 'limit', 'breakpoint', 'watchpoint'].includes(reason) : reason !== 'waiting')) throw Error('No input requested')
       cpu.input(String(value).trim())
       reason = 'ready'
     },
     runToPrompt(debug) {
-      if (id !== 'cpm64k' || !options.system) throw Error('Load a CP/M 2.2 system image first')
+      if (!cpu.diskImage) throw Error('Load a CP/M 2.2 system image first')
       const before = steps
       let state
       do {
@@ -227,6 +234,13 @@ export async function createLab(id, bytes, options = {}) {
         if (state.reason !== 'limit' || /(?:^|\n)A>$/.test(state.display)) return state
       } while (steps - before < 500000)
       return {...state, fault: 'No A> prompt within 500000 steps'}
+    },
+    inspect(debug) { return prepare(debug, true).finish(snapshot()) },
+    async runAsync(limit = 100, debug) {
+      if (!Number.isInteger(limit) || limit < 1 || limit > 10000) throw Error('Choose 1–10000 steps')
+      if (cpu.prepareRun && ['ready', 'limit', 'breakpoint', 'watchpoint'].includes(reason))
+        await cpu.prepareRun(limit)
+      return this.run(limit, debug)
     },
     run(limit = 100, debug) {
       const control = prepare(debug)

@@ -85,7 +85,7 @@ check('arm/cortex-m0-machine.js', machine.replace(b'    const CortexM0Core = cor
 
 graph(args.modules / 'rp2040js/dist/esm', 'arm/rp2040js/', 'rp2040.js')
 graph(args.modules / 'esp8266js/dist', 'esp8266/', 'esp8266.js', esp=True)
-for path in ['cpu/cpu.js', 'cpu/interrupt.js', 'cpu/instruction.js', 'peripherals/gpio.js', 'peripherals/timer.js']:
+for path in ['cpu/cpu.js', 'cpu/interrupt.js', 'cpu/instruction.js', 'peripherals/gpio.js', 'peripherals/timer.js', 'peripherals/usart.js']:
     data = (args.modules / 'avr8js/dist/esm' / path).read_bytes()
     if path == 'cpu/cpu.js':
         data = data.replace(b"from './interrupt';", b"from './interrupt.js';", 1)

@@ -2,6 +2,11 @@
 let session
 self.onmessage = async ({data}) => {
   try {
+    if (data.saveDisk) {
+      const disk = session.saveDisk()
+      self.postMessage({disk}, [disk.buffer])
+      return
+    }
     if (data.bytes !== undefined) {
       const {createLab} = await import('./lab.js')
       session = await createLab(data.id, data.bytes, data.options)
@@ -14,7 +19,7 @@ self.onmessage = async ({data}) => {
       }
     }
     try {
-      self.postMessage(data.prompt ? session.runToPrompt(data.debug) : data.limit === 0 ? session.snapshot() : session.run(data.limit, data.debug))
+      self.postMessage(data.prompt ? session.runToPrompt(data.debug) : data.limit === 0 ? session.inspect(data.debug) : await session.runAsync(data.limit, data.debug))
     } catch (error) {
       self.postMessage({...session.snapshot(), fault: error.message})
     }

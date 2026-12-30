@@ -27,7 +27,12 @@ code{background:#1b2935;color:#bed1dc;padding:.3rem .6rem;border-radius:.35rem}b
 <button id="example">Example</button>
 <label><span id="open-label">Open binary</span> <input type="file" id="file"></label>
 </div>
-<label hidden id="system-label">CP/M CCP+BDOS <input id="system" type="file"></label>
+<div hidden id="system-label">
+<div class="row"><label>CP/M system <input id="system" type="file"></label>
+<label>Mount drive A <input id="disk" type="file" accept=".dsk,.img,.bin"></label>
+<button id="save-disk" disabled>Save drive A</button></div>
+<small id="media">Supply a system to build a new disk or mount an existing CP/M disk.</small>
+</div>
 <div id="wiring" hidden><div class="row">
 <label>Solver <select id="solver"><option value="compiled">Compiled</option><option value="reference">Reference</option></select></label>
 <label><input id="phase" type="checkbox"> Single bus ticks</label>
@@ -41,13 +46,14 @@ code{background:#1b2935;color:#bed1dc;padding:.3rem .6rem;border-radius:.35rem}b
 <button id="reset">Reset</button><label>Limit <input type="number" value="100" min="1" max="10000" id="limit"></label>
 </div>
 <details><summary>Debugger</summary>
-<div class="row"><label>Break at PC <input id="breakpoint" placeholder="hex" size="9"></label>
+<div class="row"><label>Break at PC <input id="breakpoint" placeholder="100, 2A0" size="13"></label>
+<label>Watch byte <input id="watch" placeholder="hex" size="9"></label>
 <label>Inspect <input id="memory" placeholder="hex" size="9"></label>
-<label><input type="checkbox" id="history"> Last 64 steps</label></div>
-<small>Addresses use hex. Inspect reads memory where available or offsets in the original binary. Run resumes past a breakpoint.</small>
+<label><input type="checkbox" id="history"> Last 64 steps</label><button id="inspect">Refresh</button></div>
+<small>Addresses use hex. Watch stops after the selected memory byte changes. Inspect reads memory where available or offsets in the original binary. Run resumes past a breakpoint.</small>
 <pre id="inspection"></pre></details>
 <canvas id="screen" hidden></canvas>
-<form hidden id="reply"><label><span id="prompt"></span> <input id="answer" required maxlength="48" size="12"></label>
+<form hidden id="reply"><label><span id="prompt"></span> <input id="answer" required maxlength="80" size="12"></label>
 <button>Send and continue</button></form>
 <div role="alert" id="error"></div>
 <output id="status"></output>

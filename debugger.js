@@ -15,22 +15,37 @@ export function debuggerFor(cpu, image) {
   let pausedAt
   const path = new Uint32Array(64)
   let count = 0
-  function prepare(debug = {}) {
-    const stop = address(debug.breakpoint)
+  function prepare(debug = {}, inspect = false) {
+    const points = debug.breakpoint ? debug.breakpoint.split(',').map(s => address(s.trim())) : []
+    if (points.length > 16 || points.includes(undefined)) throw Error('Use up to 16 comma-separated PC addresses')
+    const watch = address(debug.watch)
+    if (watch !== undefined && !cpu.memory) throw Error('Watchpoints require live memory')
     const start = address(debug.memory)
-    const memory = start === undefined ? null : cpu.memory ? cpu.memory() : image
+    const memory = start === undefined && watch === undefined ? null : cpu.memory ? cpu.memory() : image
     const base = cpu.memoryBase || 0
     if (start !== undefined && (!(memory instanceof Uint8Array) || start < base || start >= base + memory.length))
       throw Error('Address outside ' + (cpu.memory ? 'inspectable memory' : 'binary image'))
-    if (!debug.history) count = 0
-    if ((debug.history || stop !== undefined) && !Number.isInteger(pc()))
+    const index = watch - base
+    if (watch !== undefined && (index < 0 || index >= memory.length)) throw Error('Watch address outside memory')
+    const initial = watch === undefined ? undefined : memory[index]
+    let change
+    if ((debug.history || points.length) && !Number.isInteger(pc()))
       throw Error('This engine does not expose a program counter')
     const resume = pausedAt
-    pausedAt = undefined
+    if (!inspect) {
+      pausedAt = undefined
+      if (!debug.history) count = 0
+    }
     return {
-      before: stop === undefined && !debug.history ? null : i => {
+      after: watch === undefined ? null : () => {
+        const value = cpu.peek ? cpu.peek(watch) : memory[index]
+        if (value === initial) return false
+        change = {address: watch, before: initial, after: value}
+        return true
+      },
+      before: !points.length && !debug.history ? null : i => {
         const at = pc()
-        if (at === stop && (i || resume !== at)) {
+        if (points.includes(at) && (i || resume !== at)) {
           pausedAt = at
           return true
         }
@@ -38,13 +53,14 @@ export function debuggerFor(cpu, image) {
         return false
       },
       finish(state) {
+        if (change) state.change = change
         if (debug.history) state.history = Array.from({length: Math.min(count, path.length)},
           (_, i) => path[(Math.max(0, count - path.length) + i) % path.length])
         if (start !== undefined) {
           const offset = start - base
           state.memory = {start, space: cpu.memory ? 'memory' : 'file', bytes: Array.from((cpu.memory ? cpu.memory() : memory).subarray(offset, offset + 32))}
         }
-        if (cpu.decode && (debug.history || stop !== undefined || start !== undefined))
+        if (cpu.decode && (inspect || debug.history || points.length || watch !== undefined || start !== undefined))
           state.instruction = cpu.decode()
         return state
       }

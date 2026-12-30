@@ -1,33 +1,37 @@
 // SPDX-License-Identifier: MPL-2.0
-const capacity = 128
+const batchSize = 256
 const entry = 0o1000
 export const pdp11Profiles = {
-  pdp11: ['PDP-11/45 · SIMH trace', 'C0 15 2A 00 1F 10 40 01 00 00',
-    'Trace up to 128 instructions. Load little-endian words at octal 1000 (8 KiB max). Write 42 to RAM at octal 0500 and halt.']
+  pdp11: ['PDP-11/45 · SIMH', 'C0 15 2A 00 1F 10 40 01 00 00',
+    'Continue in batches of 256–1024 instructions. Load little-endian words at octal 1000 (8 KiB max). Write 42 to RAM at octal 0500 and halt.']
 }
 
-// SIMH exposes a single command-file invocation. Capture the initial state
-// and each instruction boundary once, then let the lab walk those snapshots.
-async function capture(bytes) {
+// SIMH resets the processor on each callMain. Preserve the full machine in
+// its native SAVE format, restoring into a fresh instance at each refill.
+async function capture(count, bytes, checkpoint) {
   const {default: create} = await import('./engines/pdp11/pdp11.mjs')
   const commands = ['set cpu 11/45']
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length)
-  for (let i = 0; i < bytes.length; i += 2)
-    commands.push('deposit ' + (entry + i).toString(8) + ' ' + view.getUint16(i, true).toString(8))
-  commands.push('deposit pc 1000')
+  if (checkpoint) commands.push('restore /previous.sav')
+  else {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length)
+    for (let i = 0; i < bytes.length; i += 2)
+      commands.push('deposit ' + (entry + i).toString(8) + ' ' + view.getUint16(i, true).toString(8))
+    commands.push('deposit pc 1000')
+  }
   const examine = 'examine r0,r1,r2,r3,r4,r5,sp,pc,psw,500'
   commands.push(examine)
-  for (let i = 0; i < capacity; i++) commands.push('step 1', examine)
-  commands.push('quit', '')
+  for (let i = 0; i < count; i++) commands.push('step 1', examine)
+  commands.push('save /next.sav', 'quit', '')
 
   let output = ''
   function write(byte) {
-    if (output.length >= 128 * 1024) throw Error('SIMH trace output limit reached')
+    if (output.length >= 512 * 1024) throw Error('SIMH output limit reached')
     output += String.fromCharCode(byte)
   }
   const vm = await create({noInitialRun: true, stdin: () => null, stdout: write, stderr: write})
+  if (checkpoint) vm.FS.writeFile('/previous.sav', checkpoint)
   vm.FS.writeFile('/trace.ini', commands.join('\n'))
-  vm.callMain(['/trace.ini'])
+  if (vm.callMain(['/trace.ini'])) throw Error('SIMH command script failed')
 
   const frames = []
   let registers = {}, status, instruction
@@ -50,29 +54,50 @@ async function capture(bytes) {
     registers = {}
     status = instruction = undefined
   }
-  if (frames.length < 2 || frames[0].registers.pc !== entry) throw Error('SIMH failed to start the PDP-11 trace')
-  return frames
+  if (frames.length < 2 || (!checkpoint && frames[0].registers.pc !== entry))
+    throw Error('SIMH failed to start the PDP-11 trace')
+  if (frames.at(-1).status !== 'Step expired') return {frames}
+  if (frames.length !== count + 1) throw Error('Incomplete SIMH batch')
+  return {frames, save: vm.FS.readFile('/next.sav')}
 }
 
 export async function createPdp11(id, bytes, emit, options = {}) {
   if (id !== 'pdp11') throw Error('Unknown PDP-11 processor')
   if (!bytes.length || bytes.length > 8192 || bytes.length % 2) throw Error('Choose complete PDP-11 words up to 8192 bytes')
-  const frames = await capture(bytes)
-  let index = 0
+  let {frames, save} = await capture(batchSize, bytes)
+  let index = 0, offset = 0
   return {
     pc: () => frames[index].registers.pc,
     decode: () => frames[index].instruction ?? '',
-    read: () => ({registers: {...frames[index].registers}, ram0500: frames[index].ram, traceLimit: capacity}),
+    read: () => ({registers: {...frames[index].registers}, ram0500: frames[index].ram,
+      bufferedUntil: offset + frames.length - 1}),
+    needsBatch: () => index === frames.length - 1 && Boolean(save),
+    async prepareRun(limit) {
+      // Only one refill per request. A breakpoint may leave a partial batch
+      // unread, so retain every unconsumed frame and discard only past steps.
+      const remaining = frames.length - index - 1
+      if (!save || limit <= remaining) return
+      const count = Math.max(batchSize, Math.min(1024, limit - remaining))
+      const next = await capture(count, null, save)
+      const prior = frames.at(-1)
+      const restored = next.frames[0]
+      if (prior.ram !== restored.ram ||
+          Object.keys(prior.registers).some(name => prior.registers[name] !== restored.registers[name]))
+        throw Error('SIMH restored state does not match the previous batch')
+      offset += index
+      frames = frames.slice(index).concat(next.frames.slice(1))
+      save = next.save
+      index = 0
+    },
     step() {
       const current = frames[index]
       const next = frames[index + 1]
-      if (!next) throw Error('Incomplete SIMH trace')
+      if (!next) throw Error('No buffered PDP-11 step. Call prepareRun to continue.')
       if (!['Step expired', 'HALT instruction', 'Wait state'].includes(next.status)) throw Error('SIMH ' + next.status)
       index++
       if (next.ram !== current.ram) emit('RAM 0500', next.ram)
       if (next.status === 'HALT instruction') return 'halted'
       if (next.status === 'Wait state') return 'waiting'
-      if (index === capacity) return 'trace-end'
     }
   }
 }

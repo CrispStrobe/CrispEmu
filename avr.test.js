@@ -8,8 +8,13 @@ for (const [id, flash, stack, mask] of [
   ['atmega88', 8192, 0x4ff, 0x7f],
   ['atmega168', 16384, 0x4ff, 0x7f],
   ['atmega328p', 32768, 0x8ff, 0x7f],
+  ['atmega16u4', 16384, 0x5ff, 0xc0],
   ['atmega32u4', 32768, 0xaff, 0xc0],
-  ['atmega2560', 262144, 0x21ff, 0xff]
+  ['atmega640', 65536, 0x21ff, 0xff],
+  ['atmega1280', 131072, 0x21ff, 0xff],
+  ['atmega1281', 131072, 0x21ff, 0xff],
+  ['atmega2560', 262144, 0x21ff, 0xff],
+  ['atmega2561', 262144, 0x21ff, 0xff]
 ]) {
   test(id + ' wraps at flash boundary and uses model-specific stack and GPIO', async () => {
     await assert.rejects(createAvr(id, new Uint8Array(flash + 2)), /flash/)
@@ -30,7 +35,7 @@ for (const [id, flash, stack, mask] of [
     const call = await createAvr(id, bytes, (...event) => events.push(event))
     for (let i = 0; i < 4; i++) call.step()
     const {registers} = call.read()
-    assert.equal(registers.sp, stack - (id === 'atmega2560' ? 3 : 2))
+    assert.equal(registers.sp, stack - (flash > 131072 ? 3 : 2))
     assert.equal(registers.pinc, mask)
     assert.deepEqual(events, [['PORTC', mask]])
     call.step()
@@ -66,7 +71,7 @@ for (const id of Object.keys(avrProfiles)) {
     const cpu = await createAvr(id, Uint8Array.of(3, 0xb1, 4, 0xb9, 4, 0xb8, 0x13, 0xb1))
     assert.throws(() => cpu.input('PB8=1'), /pin/)
     assert.throws(() => cpu.input('PB0=2'), /pin/)
-    if (id !== 'atmega2560') assert.throws(() => cpu.input('PL0=1'), /pin/)
+    if (!['atmega640', 'atmega1280', 'atmega2560'].includes(id)) assert.throws(() => cpu.input('PL0=1'), /pin/)
     cpu.input('PB5=1')
     cpu.input('pb0=1')
     cpu.step()
@@ -157,4 +162,91 @@ test('Timer0 output compare toggles PD6 without changing the PORTD latch', async
   cpu.step()
   cpu.step()
   assert.deepEqual(events, [['PORTD', 64], ['PORTD', 0]])
+})
+
+for (const [id, channel, base, vector] of [
+  ['atmega48', 0, 0xc0, 18],
+  ['atmega328p', 0, 0xc0, 36],
+  ['atmega16u4', 1, 0xc8, 50],
+  ['atmega32u4', 1, 0xc8, 50],
+  ['atmega640', 2, 0xd0, 102],
+  ['atmega1280', 0, 0xc0, 50],
+  ['atmega1281', 1, 0xc8, 72],
+  ['atmega2560', 3, 0x130, 108],
+  ['atmega2561', 1, 0xc8, 72]
+]) {
+  test(id + ' USART' + channel + ' receives and echoes a byte via interrupt', async () => {
+    const bytes = new Uint8Array(256)
+    // Enable RX, TX and RX interrupt. SEI, RJMP .
+    bytes.set([8, 0xe9, 0, 0x93, (base + 1) & 255, base >> 8, 0x78, 0x94, 0xff, 0xcf])
+    const udr = (base + 6) & 255
+    bytes.set([0x10, 0x91, udr, base >> 8, 0x10, 0x93, udr, base >> 8, 0x18, 0x95], vector * 2)
+    const events = []
+    const cpu = await createAvr(id, bytes, (...event) => events.push(event))
+    const {sp} = cpu.read().registers
+    const status = 'ucsr' + channel + 'a'
+    cpu.input(channel === 0 || id.endsWith('u4') ? 'RX=65' : 'RX' + channel + '=65')
+    for (let i = 0; i < 82; i++) cpu.step()
+    assert.equal(cpu.read().registers.pc, 4)
+    assert.equal(cpu.read().registers[status], 0x20)
+    cpu.step()
+    const before = cpu.read()
+    assert.equal(before.registers.pc, vector)
+    assert.equal(before.registers[status], 0xa0)
+    const wide = id.startsWith('atmega256')
+    assert.equal(before.registers.sp, sp - (wide ? 3 : 2))
+    assert.equal(before.cycles, 164 + (wide ? 5 : 4))
+    cpu.step()
+    assert.equal(cpu.read().registers[status], 0x20)
+    cpu.step()
+    assert.deepEqual(events, [['USART' + channel, 65]])
+    assert.equal(cpu.read().registers[status], 0)
+    cpu.step()
+    assert.equal(cpu.read().registers.pc, 4)
+    assert.equal(cpu.read().registers.sp, sp)
+    for (let i = 0; i < 80; i++) cpu.step()
+    assert.equal(cpu.read().registers[status], 0x60)
+  })
+}
+
+test('USART input is bounded and rejects unavailable channels', async () => {
+  const cpu = await createAvr('atmega32u4', Uint8Array.of(0xff, 0xcf))
+  assert.throws(() => cpu.input('RX0=3'), /USART/)
+  assert.throws(() => cpu.input('RX=256'), /255/)
+  for (let i = 0; i < 256; i++) cpu.input('RX=0')
+  assert.throws(() => cpu.input('RX=0'), /full/)
+})
+
+test('UDRE remains pending through SEI and RETI until firmware writes UDR', async () => {
+  const bytes = new Uint8Array(80)
+  // UDRIE0 + TXEN0, SEI, NOP, NOP. The handler returns immediately.
+  bytes.set([8, 0xe2, 0, 0x93, 0xc1, 0, 0x78, 0x94])
+  bytes.set([0x18, 0x95], 38 * 2)
+  const cpu = await createAvr('atmega328p', bytes)
+  for (const pc of [1, 3, 4, 38, 5, 38]) {
+    cpu.step()
+    assert.equal(cpu.read().registers.pc, pc)
+  }
+})
+
+test('double-speed receive queues a second byte until firmware reads the first', async () => {
+  // UCSR0A = U2X, UCSR0B = RXEN, 80 NOPs, LDS r16,UDR0, 80 NOPs, LDS r17,UDR0.
+  const bytes = new Uint8Array(340)
+  bytes.set([2, 0xe0, 0, 0x93, 0xc0, 0, 0, 0xe1, 0, 0x93, 0xc1, 0])
+  bytes.set([0, 0x91, 0xc6, 0], 172)
+  bytes.set([0x10, 0x91, 0xc6, 0], 336)
+  const cpu = await createAvr('atmega328p', bytes)
+  cpu.input('RX=17')
+  cpu.input('RX=23')
+  for (let i = 0; i < 83; i++) cpu.step()
+  assert.equal(cpu.read().registers.ucsr0a, 0x22)
+  cpu.step()
+  assert.equal(cpu.read().registers.ucsr0a, 0xa2)
+  cpu.step()
+  assert.equal(cpu.read().registers.r16, 17)
+  assert.equal(cpu.read().registers.ucsr0a, 0x22)
+  for (let i = 0; i < 40; i++) cpu.step()
+  assert.equal(cpu.read().registers.ucsr0a, 0x22)
+  for (let i = 0; i < 41; i++) cpu.step()
+  assert.equal(cpu.read().registers.r17, 23)
 })
