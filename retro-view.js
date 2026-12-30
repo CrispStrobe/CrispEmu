@@ -13,11 +13,14 @@ const buttons = new Map()
 const keys = new Map()
 let guest, timer, sound, openingSound, diskMounted = false
 let launch = 0, diskRequest = 0, d64Request = 0
-let catalog
+let catalog, d64Image, drive8Attached = false
 function updateD64() {
   const hasPrograms = Boolean(catalog?.entries.length)
-  get('d64-entries').hidden = !hasPrograms
+  get('d64-entries').hidden = !catalog
   get('d64-load').disabled = !hasPrograms || !guest
+  get('drive8').disabled = !catalog || !guest
+  get('drive8').textContent = drive8Attached ? 'Unmount drive 8' : 'Mount as drive 8'
+  get('drive8').setAttribute('aria-pressed', String(drive8Attached))
   get('d64-export').disabled = !hasPrograms
 }
 function download(bytes, name) {
@@ -69,6 +72,7 @@ function stop(message) {
   timer = undefined
   guest?.close()
   guest = undefined
+  drive8Attached = false
   diskMounted = false
   updateD64()
   updateDrive()
@@ -149,7 +153,7 @@ machine.onchange = () => {
   get('drive').hidden = get('cpc').hidden = machine.value !== 'cpc6128'
   get('d64-controls').hidden = get('c64').hidden = machine.value !== 'c64'
   d64Request++
-  catalog = undefined
+  catalog = d64Image = undefined
   get('d64').value = ''
   get('d64-status').value = ''
   updateD64()
@@ -236,7 +240,9 @@ get('d64').onchange = async () => {
       option.textContent = number + ' · ' + (name || 'Untitled') + ' · ' + blocks + ' blocks'
       select.append(option)
     }
+    if (drive8Attached) guest.mountDrive8(bytes)
     catalog = disk
+    d64Image = bytes
     get('d64-status').value = (disk.title || 'D64') + ' · ' + disk.entries.length + ' PRG files'
     error.textContent = ''
     updateD64()
@@ -258,6 +264,17 @@ get('d64-export').onclick = () => {
     const safeName = name.replace(/[^a-z0-9_-]+/gi, '_') || 'program'
     download(bytes, safeName + '.prg')
     error.textContent = ''
+  } catch (cause) { error.textContent = cause.message }
+}
+get('drive8').onclick = () => {
+  if (!guest || !d64Image || machine.value !== 'c64') return
+  try {
+    guest.mountDrive8(drive8Attached ? undefined : d64Image)
+    drive8Attached = !drive8Attached
+    updateD64()
+    status.value = drive8Attached ? 'Read-only drive 8 mounted' : 'Drive 8 unmounted'
+    error.textContent = ''
+    screen.focus()
   } catch (cause) { error.textContent = cause.message }
 }
 get('d64-load').onclick = () => {

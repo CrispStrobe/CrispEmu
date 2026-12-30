@@ -49,3 +49,24 @@ test('D64 consults error bytes for directory and selected program sectors', () =
   assert.ok(disk.readPrg(1).length)
   assert.throws(() => disk.readPrg(2), /error map/)
 })
+
+test('D64 supports exact names, wildcards and relocated BASIC directory links', () => {
+  const {image} = d64Fixture()
+  const disk = openD64(image)
+  const encode = name => new TextEncoder().encode(name)
+  assert.equal(disk.findPrg(encode('RUN ME')), 1)
+  assert.equal(disk.findPrg(encode('T?O*')), 2)
+  assert.equal(disk.findPrg(encode('RUN')), undefined)
+  const listing = disk.directoryPrg(0xc000)
+  const word = at => listing[at] | listing[at + 1] << 8
+  assert.equal(word(0), 0xc000)
+  let offset = 2
+  for (const number of [0, 1, 2]) {
+    const next = word(offset) - 0xc000 + 2
+    assert.equal(word(offset + 2), number)
+    assert.equal(listing[next - 1], 0)
+    offset = next
+  }
+  assert.equal(word(offset), 0)
+  assert.throws(() => disk.directoryPrg(0xfffe), /exceeds/)
+})

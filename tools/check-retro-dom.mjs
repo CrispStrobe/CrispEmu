@@ -155,6 +155,22 @@ for (const machine of ['cpc6128', 'c64']) {
   }
   $('pause').click()
   tick(1)
+  if (!cpc) {
+    $('drive8').click()
+    assert.equal($('drive8').getAttribute('aria-pressed'), 'true')
+    assert.equal($('status').value, 'Read-only drive 8 mounted')
+    const beforeLoad = rendered
+    $('line').value = 'load"$",8'
+    $('typing').dispatchEvent(new window.Event('submit', {cancelable: true}))
+    tick(120)
+    $('line').value = 'list'
+    $('typing').dispatchEvent(new window.Event('submit', {cancelable: true}))
+    tick(90)
+    assert.notDeepEqual(rendered, beforeLoad)
+    $('drive8').click()
+    assert.equal($('drive8').getAttribute('aria-pressed'), 'false')
+    assert.equal($('status').value, 'Drive 8 unmounted')
+  }
   $('stop').click()
   assert.equal(timer, undefined)
   assert.equal($('screen').hidden, true)

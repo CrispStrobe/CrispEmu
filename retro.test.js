@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {createRetro, keyCode} from './retro.js'
 
-import {diskWithByte, cpcDiskRoms as cpcRoms} from './tools/retro-fixtures.mjs'
+import {d64Fixture, diskWithByte, cpcDiskRoms as cpcRoms} from './tools/retro-fixtures.mjs'
 
 function c64Roms() {
   const os = new Uint8Array(8192)
@@ -151,5 +151,27 @@ test('CPC export rejects incomplete FDC writes and absent media', async () => {
     guest.mountDisk(diskWithByte(1))
     guest.run(2)
     assert.throws(() => guest.saveDisk(), /transfer to finish/i)
+  } finally { guest.close() }
+})
+
+test('C64 KERNAL LOAD resumes the caller with relocated bytes and the end address', async () => {
+  const {image, program} = d64Fixture()
+  const roms = c64Roms()
+  roms.os.set(new TextEncoder().encode('RUN ME'), 0x100)
+  // Initialize SETNAM/SETLFS workspace and the standard ILOAD vector.
+  // JSR LOAD, then copy A/X/Y and flags to RAM before halting.
+  const store = (address, value) => [0xa9, value, 0x8d, address & 255, address >> 8]
+  const setup = [[0x0330, 0xa5], [0x0331, 0xf4], [0xb7, 6], [0xba, 8],
+    [0xbb, 0], [0xbc, 0xe1]].flatMap(([address, value]) => store(address, value))
+  roms.os.set([
+    ...setup, 0xa9, 0, 0xa2, 0, 0xa0, 0xc1, 0x20, 0xd5, 0xff,
+    0x8d, 0, 0xc0, 0x8e, 1, 0xc0, 0x8c, 2, 0xc0, 0x08, 0x68, 0x8d, 3, 0xc0, 0x02
+  ])
+  const guest = await createRetro('c64', {...roms, drive8: image})
+  try {
+    assert.deepEqual(guest.run(2).drive8, {filename: 'RUN ME', address: 0xc100, bytes: program.length - 2})
+    assert.equal(guest.peek(0xc003) & 1, 0)
+    assert.equal(guest.peek(0xc001) | guest.peek(0xc002) << 8, 0xc100 + program.length - 2)
+    assert.deepEqual(Uint8Array.from(program.subarray(2), (_, i) => guest.peek(0xc100 + i)), program.subarray(2))
   } finally { guest.close() }
 })

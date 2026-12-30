@@ -7,10 +7,14 @@ const tracksForSize = new Map([
 ])
 const sectorsOnTrack = track => track <= 17 ? 21 : track <= 24 ? 19 : track <= 30 ? 18 : 17
 
-function diskName(bytes) {
+function stripPadding(bytes) {
   let end = bytes.length
   while (end && bytes[end - 1] === 0xa0) end--
-  return Array.from(bytes.subarray(0, end), value =>
+  return bytes.subarray(0, end)
+}
+
+function diskName(bytes) {
+  return Array.from(stripPadding(bytes), value =>
     value >= 32 && value <= 126 ? String.fromCharCode(value) :
       '[' + value.toString(16).toUpperCase().padStart(2, '0') + ']'
   ).join('')
@@ -32,7 +36,8 @@ export function openD64(input) {
     return bytes.subarray(block * 256, (block + 1) * 256)
   }
 
-  const title = diskName(sector(18, 0).subarray(0x90, 0xa0))
+  const titleBytes = stripPadding(sector(18, 0).subarray(0x90, 0xa0))
+  const title = diskName(titleBytes)
   const directory = new Set([0])
   const programs = []
   let track = 18, index = 1
@@ -46,6 +51,7 @@ export function openD64(input) {
       programs.push({
         number: programs.length + 1,
         name: diskName(data.subarray(offset + 5, offset + 21)),
+        nameBytes: stripPadding(data.subarray(offset + 5, offset + 21)),
         blocks: data[offset + 30] | data[offset + 31] << 8,
         track: data[offset + 3],
         index: data[offset + 4]
@@ -59,6 +65,32 @@ export function openD64(input) {
     title,
     tracks,
     entries: programs.map(({number, name, blocks}) => ({number, name, blocks})),
+    findPrg(pattern) {
+      if (!(pattern instanceof Uint8Array) || !pattern.length) return undefined
+      return programs.find(({nameBytes}) => {
+        for (let i = 0; i < pattern.length; i++) {
+          const key = pattern[i]
+          if (key === 42) return true
+          if (i >= nameBytes.length || (key !== 63 && key !== nameBytes[i])) return false
+        }
+        return pattern.length === nameBytes.length
+      })?.number
+    },
+    directoryPrg(address) {
+      if (!Number.isInteger(address) || address < 0 || address >= 65536) throw Error('Invalid directory load address')
+      const program = [address & 255, address >> 8]
+      const text = new TextEncoder()
+      function line(number, label) {
+        const data = text.encode(label)
+        const next = address + program.length - 2 + data.length + 5
+        if (next + 2 > 65536) throw Error('Directory exceeds C64 memory')
+        program.push(next & 255, next >> 8, number & 255, number >> 8, ...data, 0)
+      }
+      line(0, '"' + title.replaceAll('"', '?') + '"')
+      for (const {name, blocks} of programs) line(blocks, ' "' + name.replaceAll('"', '?') + '" PRG')
+      program.push(0, 0)
+      return Uint8Array.from(program)
+    },
     readPrg(number) {
       if (!Number.isInteger(number) || number < 1 || number > programs.length)
         throw Error('Choose a PRG entry from this disk')

@@ -8,7 +8,7 @@ Try **Instruction trace → Run** twice, then select step 2. RAM at $4000 goes b
 
 ## Downloads
 
-[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.16.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.16.0)
+[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.17.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.17.0)
 
 The portable ZIP needs Node for the CLI or a local web server for the GUI. The Mac preview bundles Node. From its extracted directory, run `./crispemu gui` or `./crispemu countdown 8`. It is a terminal launcher with a browser interface and is unsigned. Use the source or portable build if macOS blocks it.
 
@@ -242,10 +242,12 @@ download the drive’s current image once disk activity has finished.
 On C64, mount a PRG and click **Load PRG** after the ready prompt, then use
 RUN or SYS as appropriate. Under **Browse D64**, select a 35-, 40- or
 42-track disk image and choose a closed PRG from its directory. Extract it
-or load it after the C64 reaches the ready prompt. The player reads the
-file on the host and loads its bytes into the C64. Guest IEC disk commands
-require drive emulation. The reader checks error maps for the directory
-and selected file. See the [VICE D64 format reference](https://vice-emu.sourceforge.io/vice_17.html).
+or load it after the C64 reaches the ready prompt. To access the disk from
+BASIC, click **Mount as drive 8** and enter `LOAD"filename",8` followed by
+`RUN` for a BASIC program. Use `LOAD"$",8` and `LIST` to see the closed PRGs
+on the disk. Drive 8 is a read-only service for the standard KERNAL LOAD
+entry and vector. Physical IEC, SAVE, OPEN and VERIFY are outside this
+preview. The reader checks error maps for the directory and selected file. See the [VICE D64 format reference](https://vice-emu.sourceforge.io/vice_17.html).
 
 Click the screen to send keys, or send a whole line from the input field.
 The player runs at PAL timing and supports pause, resume and full screen.
@@ -258,6 +260,7 @@ node crispemu.js retro --machine cpc6128 --os os.rom --basic basic.rom --amsdos 
 node crispemu.js retro --d64 programs.d64 --list-d64
 node crispemu.js retro --d64 programs.d64 --entry 1 --extract-prg example.prg
 node crispemu.js retro --machine c64 --os kernal.bin --basic basic.bin --chars chargen.bin --d64 programs.d64 --entry 1 --type $'run\n'
+node crispemu.js retro --machine c64 --os kernal.bin --basic basic.bin --chars chargen.bin --drive8 programs.d64 --type $'load"$",8\nlist\n'
 ```
 
 The CLI reports the PC, frame dimensions, frame digest and requested bytes.
