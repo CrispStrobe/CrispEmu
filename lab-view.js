@@ -16,7 +16,7 @@ let v7Ready = false
 function v7Controls(running) {
   get('v7-start').disabled = running
   get('v7-stop').disabled = !worker
-  get('v7-command').disabled = get('v7-send').disabled = running || !v7Ready
+  get('v7-save').disabled = get('v7-command').disabled = get('v7-send').disabled = running || !v7Ready
 }
 function showMediaMode() {
   const console = get('v7-mode').checked
@@ -58,6 +58,13 @@ function startDeadline() {
   clearTimeout(timer)
   timer = setTimeout(() => fail('Instruction deadline exceeded'), cpu.value === 'pdp11' ? 45000 : 15000)
 }
+function downloadDisk(disk, name) {
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(new Blob([disk], {type: 'application/octet-stream'}))
+  link.download = name
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+}
 function show(state) {
   if (state.initialized) {
     get('status').value = 'SIMH ready · running…'
@@ -67,11 +74,7 @@ function show(state) {
   if (!state.disk) busy(false)
   if (state.error) return fail(state.error)
   if (state.disk) {
-    const link = document.createElement('a')
-    link.href = URL.createObjectURL(new Blob([state.disk], {type: 'application/octet-stream'}))
-    link.download = 'drive-a.dsk'
-    link.click()
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+    downloadDisk(state.disk, 'drive-a.dsk')
     return
   }
   get('error').textContent = state.fault || ''
@@ -273,7 +276,7 @@ function appendV7(text) {
 function sendV7(request) {
   version++
   get('error').textContent = ''
-  get('status').value = request.v7 === 'boot' ? 'Booting UNIX V7…' : 'Running command…'
+  get('status').value = request.v7 === 'boot' ? 'Booting UNIX V7…' : request.v7 === 'save' ? 'Syncing RL02 disk…' : 'Running command…'
   v7Controls(true)
   clearTimeout(timer)
   timer = setTimeout(() => fail('UNIX V7 operation exceeded 120 seconds. Boot to start a new session.'), 120000)
@@ -298,6 +301,11 @@ get('v7-start').onclick = () => {
       appendV7(data.v7Error + '\n# ')
       return
     }
+    if (data.v7Disk) {
+      downloadDisk(data.v7Disk, 'unix-v7-rl02.dsk')
+      get('status').value = 'RL02 disk image exported'
+      return
+    }
     const result = data.v7
     appendV7(data.command === undefined ? result.output : (result.output ? result.output + '\n' : '') + '# ')
     get('status').value = (data.command === undefined ? 'Boot' : 'Exit ' + result.exitCode) + ' · ' + result.elapsedMs + ' ms'
@@ -305,6 +313,9 @@ get('v7-start').onclick = () => {
   }
   active.onerror = event => { if (worker === active) fail(event.message || 'UNIX V7 worker failed') }
   sendV7({v7: 'boot', diskImage: extra})
+}
+get('v7-save').onclick = () => {
+  if (v7Ready && !get('v7-save').disabled) sendV7({v7: 'save'})
 }
 get('v7-stop').onclick = () => clear('UNIX V7 session stopped')
 get('v7-form').onsubmit = event => {

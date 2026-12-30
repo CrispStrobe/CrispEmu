@@ -39,7 +39,13 @@ if (isMainThread) {
   const second = await session.command(resume)
   assert.equal(second.exitCode, 0)
   assert.equal(second.output, '/bin\nV7 # ready')
+  await session.command('echo saved > /crispemu-probe')
+  const saved = await session.saveDisk()
+  const reopened = await createV7Console(saved)
+  const file = await reopened.command('cat /crispemu-probe')
+  assert.equal(file.output, 'saved')
+  assert.equal(file.exitCode, 0)
   assert.equal(sha256(image), imageHash, 'Source image changed')
   console.log(JSON.stringify({node: process.version, platform: process.platform, arch: process.arch,
-    imageHash, coldBoot, restores: [{command, ...first}, {command: resume, ...second}]}, null, 2))
+    imageHash, coldBoot, roundTrip: file.output, restores: [{command, ...first}, {command: resume, ...second}]}, null, 2))
 }

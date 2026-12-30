@@ -7,6 +7,9 @@ self.onmessage = async ({data}) => {
         const {createV7Console} = await import('./pdp11.js')
         v7 = await createV7Console(data.diskImage)
         self.postMessage({v7: v7.boot})
+      } else if (data.v7 === 'save') {
+        const disk = await v7.saveDisk()
+        self.postMessage({v7Disk: disk}, [disk.buffer])
       } else {
         const result = await v7.command(data.command)
         self.postMessage({v7: result, command: data.command})

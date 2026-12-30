@@ -160,6 +160,16 @@ for (const o of Array.from($('cpu').options)) {
     assert.match($('status').value,/^Exit 1/)
     await send('pwd')
     assert.match($('v7-output').textContent,/\n\/bin\n# $/)
+    await send('echo CRISPEMU-SAVED > /proof')
+    let saved
+    const clickAnchor=window.HTMLAnchorElement.prototype.click
+    window.HTMLAnchorElement.prototype.click=function(){saved=this.href}
+    try {
+     await click('v7-save')
+    } finally { window.HTMLAnchorElement.prototype.click=clickAnchor }
+    assert.equal($('status').value,'RL02 disk image exported')
+    const exported=new Uint8Array(await (await fetch(saved)).arrayBuffer())
+    assert.equal(exported.length,10485760)
     await send(' ')
     assert.match($('error').textContent,/printable ASCII/)
     const stale=latestWorker
@@ -170,6 +180,14 @@ for (const o of Array.from($('cpu').options)) {
     await click('v7-start')
     await send('pwd')
     assert.match($('v7-output').textContent,/\n\/\n# $/)
+    await send('ls /proof')
+    assert.match($('v7-output').textContent,/\n\/proof not found\n# $/)
+    await mount(exported)
+    $('v7-mode').checked=true
+    $('v7-mode').onchange()
+    await click('v7-start')
+    await send('cat /proof')
+    assert.match($('v7-output').textContent,/\nCRISPEMU-SAVED\n# $/)
    }
   } else {
    await mount(c3Flash(),'flash')

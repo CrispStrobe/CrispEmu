@@ -154,7 +154,7 @@ export async function createV7Console(diskImage) {
   let disk = Uint8Array.from(diskImage)
   let checkpoint, busy = false
 
-  async function run(command) {
+  async function run(command, verify) {
     const start = performance.now()
     const {default: create} = await import('./engines/pdp11/pdp11.mjs')
     const token = 'V7' + crypto.getRandomValues(new Uint32Array(2)).join('')
@@ -206,6 +206,7 @@ export async function createV7Console(diskImage) {
       output = text.slice(first + marker.length, status.index).replace(/\n$/, '')
       exitCode = Number(status[1])
     }
+    verify?.({output, exitCode})
     const nextDisk = vm.FS.readFile('/rl02.dsk')
     const nextSave = vm.FS.readFile('/next.sav')
     if (nextDisk.length !== RL02_BYTES || !nextSave.length) throw Error('Incomplete V7 checkpoint')
@@ -222,6 +223,19 @@ export async function createV7Console(diskImage) {
       validateV7Command(line)
       busy = true
       try { return await run(line) } finally { busy = false }
+    },
+    async saveDisk() {
+      if (busy) throw Error('A V7 command is already running')
+      busy = true
+      try {
+        // V7 sync schedules delayed block writes. Give the RL controller
+        // time to drain them before copying its disk. The kit's sync leaves
+        // a return value of 64, so require a quiet sync and successful sleep.
+        await run('/bin/sync; s=$?; /bin/sleep 2; echo $s:$?', ({output}) => {
+          if (!/^(0|64):0$/.test(output)) throw Error('V7 could not sync the disk for export')
+        })
+        return disk.slice()
+      } finally { busy = false }
     }
   }
 }

@@ -16,7 +16,7 @@ A chip instruction set, a complete computer and an execution mode are separate p
 | Searle Z80 | Lab, CLI, session | 8 KiB ROM and MC6850 ACIA. |
 | Z80 CP/M 64K | Lab, CLI, session | Raw transient program or real CP/M 2.2 with external system image. Save and remount a full drive A image between sessions. |
 | ESP32 classic, C3, C5, C6, P4, S3 | Lab, CLI, session | Raw code, classic Xtensa ROM ELF or chip-specific ESP application BIN, counters and bidirectional UART0. C3 reports GPIO output edges. Combined flash and user ELF reset entry. The backend exposes cycle budgets without PC or interactive registers. |
-| PDP-11/45 | Lab, CLI, session | Resumable SIMH execution in bounded batches with registers and one RAM probe. Read-only RL02 sector access via RL11 DMA. Optional SIMH RL0 bootstrap with tested sector handoff. UNIX V7 browser and CLI consoles boot user media and resume shell commands from checkpoints. |
+| PDP-11/45 | Lab, CLI, session | Resumable SIMH execution in bounded batches with registers and one RAM probe. Read-only RL02 sector access via RL11 DMA. Optional SIMH RL0 bootstrap with tested sector handoff. UNIX V7 browser and CLI consoles boot user media resume shell commands from checkpoints, and export a synced disk image. |
 | RV32IMAC UART | Lab, CLI, session | NS16550A register model at $10000000 with machine external interrupt, serial input and output. |
 | RV32IMA | Processor lab, CLI and session API | 64 KiB RAM and byte output at $10000000. No Linux boot profile. |
 | 8051 and STC12, STC15, STC89 | Processor lab, CLI and session API | WASM, P1 latch changes, instruction stepping. STC89C52 and STC89C52RC share part ID 2. |
@@ -54,7 +54,7 @@ The [board source](https://github.com/CrispStrobe/cw-board/tree/480fa501/src) co
 | 6809 and 68k | Check interrupt entry, STOP wakeup, bus errors and exception frames against independent traces. |
 | KIM-1, Spectrum, CP/M | Add keypad interaction, tape and snapshot import, persistent RAM disks for other boards and optional VDP output. |
 | ESP32 | Qualify ROM services, expose PC and register access upstream and test GPIO and interrupt delivery. |
-| PDP-11, CPC and C64 | Qualify V7 disk export and CPC/C64 disk and ROM boot. Keep ROMs and disks out of the default bundle. |
+| PDP-11, CPC and C64 | Qualify CPC/C64 disk and ROM boot. Keep ROMs and disks out of the default bundle. |
 | MakeCode Arcade | Separate game runtime or board profile. Require a reproducible build, working screen, buttons, sound and restart. It is not a CPU instruction set. |
 
 ## Admission checks

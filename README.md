@@ -8,7 +8,7 @@ Try **Instruction trace → Run** twice, then select step 2. RAM at $4000 goes b
 
 ## Downloads
 
-[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.11.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.11.0)
+[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.12.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.12.0)
 
 The portable ZIP needs Node for the CLI or a local web server for the GUI. The Mac preview bundles Node. From its extracted directory, run `./crispemu gui` or `./crispemu countdown 8`. It is a terminal launcher with a browser interface and is unsigned. Use the source or portable build if macOS blocks it.
 
@@ -165,7 +165,10 @@ original disk bytes. A synthetic boot sector is tested. The stepping lab keeps R
 In the lab, select **PDP-11/45**, mount the kit’s raw RL02 disk, enable
 **UNIX V7 console**, then press **Boot UNIX V7**. Enter a shell command
 and press Enter. Each command runs to completion at the shell prompt.
-Stop ends the session. Boot again to restore the original disk.
+Choose **Save disk image** to sync the guest filesystem and download a
+bootable copy of the modified RL02 disk. Finish any background writes first.
+Stop ends the session. Boot again to start from the mounted image. Mount
+the saved disk to continue from its filesystem.
 
 The CLI reports elapsed time, SIMH time, output and exit status. Commands
 in one invocation share the guest’s working directory and private disk
@@ -175,7 +178,8 @@ The API exposes `createV7Console(diskImage)` from pdp11.js for a worker
 with a wall-clock deadline.
 
 ```sh
-node crispemu.js v7 --disk unix_v7_rl.dsk --command 'cd /bin' --command 'pwd'
+node crispemu.js v7 --disk unix_v7_rl.dsk --command 'echo hello > /note' --save-disk work.dsk
+node crispemu.js v7 --disk work.dsk --command 'cat /note'
 node tools/pdp11-v7.mjs /path/to/unix_v7_rl.dsk
 ```
 
