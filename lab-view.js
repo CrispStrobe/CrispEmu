@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-import {RL02_BYTES, rl02Demo} from './pdp11.js'
+import {RL02_BYTES, rl02Demo, validateV7Command} from './pdp11.js'
 import {CPM_DISK_SIZE} from './engines/computers/cpm-system.js'
 import {hexFileLimit} from './intel-hex.js'
 import {ESP32_ROM_LIMIT} from './esp32.js'
@@ -12,6 +12,20 @@ const get = id => document.getElementById(id)
 const cpu = get('cpu'), bytes = get('bytes')
 const hex = n => n.toString(16).toUpperCase().padStart(2, '0')
 let system, diskImage, extra, flash, rom, worker, timer, version = 0
+let v7Ready = false
+function v7Controls(running) {
+  get('v7-start').disabled = running
+  get('v7-stop').disabled = !worker
+  get('v7-command').disabled = get('v7-send').disabled = running || !v7Ready
+}
+function showMediaMode() {
+  const console = get('v7-mode').checked
+  get('v7-console').hidden = !console
+  get('step-controls').hidden = get('step-results').hidden = console
+  get('boot').disabled = console
+  get('file').disabled = console || get('boot').checked
+  v7Controls(false)
+}
 function busy(on) {
   get('reply').hidden = true
   get('step').disabled = get('run').disabled = on
@@ -24,6 +38,8 @@ function clear(message = 'Ready') {
   version++
   worker?.terminate()
   worker = null
+  v7Ready = false
+  v7Controls(false)
   busy(false)
   get('registers').replaceChildren()
   get('bus-section').hidden = true
@@ -156,6 +172,7 @@ function example() {
   get('memory').disabled = Boolean(listings[cpu.value])
   get('prompt-run').hidden = true
   resetExtra()
+  showMediaMode()
   diskImage = system = undefined
   get('flash-label').hidden = !cpu.value.startsWith('esp32')
   get('ihex-label').hidden = !acceptsIntelHex(cpu.value)
@@ -223,8 +240,10 @@ for (const name of ['system', 'disk']) get(name).onchange = async event => {
 }
 function resetExtra() {
   extra = rom = undefined
-  flash = get('boot').checked = false
-  get('rom-label').hidden = get('boot-label').hidden = true
+  flash = get('boot').checked = get('v7-mode').checked = false
+  get('v7-label').hidden = get('rom-label').hidden = get('boot-label').hidden = true
+  get('v7-output').textContent = ''
+  get('v7-command').value = ''
 }
 function updateBoot() {
   const boot = get('boot').checked
@@ -232,11 +251,77 @@ function updateBoot() {
   get('hint').textContent = boot ? 'Boot RL0 from sector zero. Uncheck to resume using the editor.' :
     'RL0 mounted. The disk example reads sector zero and copies its first word to R0 and RAM 0500.'
   clear()
+  showMediaMode()
 }
 get('boot').onchange = updateBoot
+get('v7-mode').onchange = () => {
+  get('v7-output').textContent = ''
+  get('v7-command').value = ''
+  updateBoot()
+  if (get('v7-mode').checked) {
+    get('hint').textContent = 'Boot a UNIX V7 RL02 image. Guest changes last until the session stops.'
+  }
+}
+
+function appendV7(text) {
+  const output = get('v7-output')
+  const transcript = output.textContent + text
+  output.textContent = transcript.length <= 96000 ? transcript : '…\n' + transcript.slice(-96000)
+  output.scrollTop = output.scrollHeight
+}
+
+function sendV7(request) {
+  version++
+  get('error').textContent = ''
+  get('status').value = request.v7 === 'boot' ? 'Booting UNIX V7…' : 'Running command…'
+  v7Controls(true)
+  clearTimeout(timer)
+  timer = setTimeout(() => fail('UNIX V7 operation exceeded 120 seconds. Boot to start a new session.'), 120000)
+  worker.postMessage(request)
+}
+
+get('v7-start').onclick = () => {
+  if (!extra || cpu.value !== 'pdp11' || !get('v7-mode').checked) return
+  clear()
+  get('v7-output').textContent = ''
+  get('v7-command').value = ''
+  const active = worker = new Worker(new URL('./lab-worker.js', import.meta.url))
+  active.onmessage = ({data}) => {
+    if (worker !== active) return
+    clearTimeout(timer)
+    if (data.v7Error && !data.ready) return fail(data.v7Error)
+    v7Ready = true
+    v7Controls(false)
+    if (data.v7Error) {
+      get('error').textContent = data.v7Error
+      get('status').value = 'Restored previous UNIX V7 prompt'
+      appendV7(data.v7Error + '\n# ')
+      return
+    }
+    const result = data.v7
+    appendV7(data.command === undefined ? result.output : (result.output ? result.output + '\n' : '') + '# ')
+    get('status').value = (data.command === undefined ? 'Boot' : 'Exit ' + result.exitCode) + ' · ' + result.elapsedMs + ' ms'
+    get('v7-command').focus()
+  }
+  active.onerror = event => { if (worker === active) fail(event.message || 'UNIX V7 worker failed') }
+  sendV7({v7: 'boot', diskImage: extra})
+}
+get('v7-stop').onclick = () => clear('UNIX V7 session stopped')
+get('v7-form').onsubmit = event => {
+  event.preventDefault()
+  const input = get('v7-command')
+  if (!v7Ready || input.disabled) return
+  try { validateV7Command(input.value) }
+  catch (error) { get('error').textContent = error.message; return }
+  const command = input.value
+  appendV7(command + '\n')
+  input.value = ''
+  sendV7({v7: 'command', command})
+}
 get('eject').onclick = () => {
   if (cpu.value === 'pdp11' && bytes.value === rl02Demo) bytes.value = profiles.pdp11[1]
   resetExtra()
+  showMediaMode()
   bytes.parentElement.hidden = get('file').disabled = false
   get('eject').hidden = true
   get('extra-status').textContent = ''
@@ -269,7 +354,7 @@ for (const name of ['extra-file', 'flash', 'rom']) get(name).onchange = async ev
     extra = data
     flash = name === 'flash'
     get('rom-label').hidden = !flash
-    get('boot-label').hidden = !pdp
+    get('v7-label').hidden = get('boot-label').hidden = !pdp
     if (pdp && bytes.value === profiles.pdp11[1]) bytes.value = rl02Demo
     bytes.parentElement.hidden = get('file').disabled = !pdp
     get('extra-status').textContent = file.name

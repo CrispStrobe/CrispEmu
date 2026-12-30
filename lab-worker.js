@@ -1,6 +1,21 @@
 // SPDX-License-Identifier: MPL-2.0
-let session
+let session, v7
 self.onmessage = async ({data}) => {
+  if (data.v7) {
+    try {
+      if (data.v7 === 'boot') {
+        const {createV7Console} = await import('./pdp11.js')
+        v7 = await createV7Console(data.diskImage)
+        self.postMessage({v7: v7.boot})
+      } else {
+        const result = await v7.command(data.command)
+        self.postMessage({v7: result, command: data.command})
+      }
+    } catch (error) {
+      self.postMessage({v7Error: error.message || String(error), ready: Boolean(v7)})
+    }
+    return
+  }
   try {
     if (data.saveDisk) {
       const disk = session.saveDisk()

@@ -8,7 +8,7 @@ Try **Instruction trace → Run** twice, then select step 2. RAM at $4000 goes b
 
 ## Downloads
 
-[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.10.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.10.0)
+[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.11.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.11.0)
 
 The portable ZIP needs Node for the CLI or a local web server for the GUI. The Mac preview bundles Node. From its extracted directory, run `./crispemu gui` or `./crispemu countdown 8`. It is a terminal launcher with a browser interface and is unsigned. Use the source or portable build if macOS blocks it.
 
@@ -162,10 +162,14 @@ Step from SIMH’s bootstrap at octal 02002 or break at PC 0 to inspect the
 handoff after the first four sectors load. The debugger file view shows the
 original disk bytes. A synthetic boot sector is tested. The stepping lab keeps RL02 media read-only.
 
-The separate UNIX V7 console boots the reviewed RL02 kit to its root
-shell. Commands in one invocation share the guest's working directory
-and private disk copy. Each result includes elapsed time, SIMH time,
-output and exit status. Supply the original raw image from the
+In the lab, select **PDP-11/45**, mount the kit’s raw RL02 disk, enable
+**UNIX V7 console**, then press **Boot UNIX V7**. Enter a shell command
+and press Enter. Each command runs to completion at the shell prompt.
+Stop ends the session. Boot again to restore the original disk.
+
+The CLI reports elapsed time, SIMH time, output and exit status. Commands
+in one invocation share the guest’s working directory and private disk
+copy. Supply the original raw image from the
 [Media Lab kit](https://github.com/CrispStrobe/brickwright-media-lab/tree/d8b9d8c97f9bb69ef52cdde4b29f76cd256a4dbb/projects/pdp11-unix-v7).
 The API exposes `createV7Console(diskImage)` from pdp11.js for a worker
 with a wall-clock deadline.

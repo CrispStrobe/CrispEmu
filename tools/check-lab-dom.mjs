@@ -17,9 +17,10 @@ Object.assign(globalThis,{window,document:window.document,Option:window.Option,l
 let renders=0
 globalThis.ImageData=class {constructor(data,w,h){ assert.equal(data.length,w*h*4);this.data=data }}
 window.HTMLCanvasElement.prototype.getContext=()=>({putImageData(img){ assert.ok(img.data.some(v=>v));renders++ }})
-let done
+let done, latestWorker
 globalThis.Worker=class {
  constructor(url) {
+  latestWorker=this
   this.self={postMessage:data=>this.onmessage({data})}
   globalThis.self=this.self
   this.ready=import(url+'?'+Math.random())
@@ -139,6 +140,37 @@ for (const o of Array.from($('cpu').options)) {
    assert.match($('status').value,/Boot · RL0/)
    assert.match($('events').textContent,/RAM 0500  \$1234/)
    assert.match($('inspection').textContent,/file .*C0 15 34 12/)
+   if(process.env.V7_IMAGE){
+    await mount(Uint8Array.from(readFileSync(process.env.V7_IMAGE)))
+    $('v7-mode').checked=true
+    $('v7-mode').onchange()
+    assert.equal($('step-controls').hidden,true)
+    assert.equal($('v7-command').disabled,true)
+    await click('v7-start')
+    assert.match($('v7-output').textContent,/mem = [0-9]+/)
+    assert.equal($('v7-command').disabled,false)
+    const send=async line=>{
+     $('v7-command').value=line
+     $('v7-form').dispatchEvent(new window.Event('submit',{cancelable:true}))
+     await done
+    }
+    await send('cd /bin; ls /rl2unix')
+    assert.match($('v7-output').textContent,/\n\/rl2unix\n# $/)
+    await send('nosuchcommand')
+    assert.match($('status').value,/^Exit 1/)
+    await send('pwd')
+    assert.match($('v7-output').textContent,/\n\/bin\n# $/)
+    await send(' ')
+    assert.match($('error').textContent,/printable ASCII/)
+    const stale=latestWorker
+    $('v7-stop').click()
+    assert.equal($('v7-command').disabled,true)
+    stale.onmessage({data:{v7:{output:'STALE',elapsedMs:1}}})
+    assert.doesNotMatch($('v7-output').textContent,/STALE/)
+    await click('v7-start')
+    await send('pwd')
+    assert.match($('v7-output').textContent,/\n\/\n# $/)
+   }
   } else {
    await mount(c3Flash(),'flash')
    assert.equal($('rom-label').hidden,false)
