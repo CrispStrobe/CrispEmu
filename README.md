@@ -8,7 +8,7 @@ Try **Instruction trace → Run** twice, then select step 2. RAM at $4000 goes b
 
 ## Downloads
 
-[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.12.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.12.0)
+[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.13.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.13.0)
 
 The portable ZIP needs Node for the CLI or a local web server for the GUI. The Mac preview bundles Node. From its extracted directory, run `./crispemu gui` or `./crispemu countdown 8`. It is a terminal launcher with a browser interface and is unsigned. Use the source or portable build if macOS blocks it.
 
@@ -225,6 +225,31 @@ both apps. Pass an extracted portable release as the optional third path.
 Each prompt request runs at most 500,000 steps in chunks of 10,000,
 checking for a line ending at the drive A prompt. Interactive programs
 that wait at another prompt can use ordinary Run and Step.
+
+### CPC 6128 and C64
+
+Open **CPC and C64** from the home page and select the machine. Supply a
+matching set of ROMs. The CPC takes 16 KiB OS and BASIC ROMs plus optional
+AMSDOS and upper ROM slots 1 and 7. The C64 takes 8 KiB KERNAL and BASIC
+ROMs and a 4 KiB character ROM. Open ROM sets used in testing are available
+in Crispwright’s [CPC ROM directory](https://github.com/CrispStrobe/crispwright/tree/5643134172/overlay/scratch-gui/static/cpc-open)
+and [C64 ROM directory](https://github.com/CrispStrobe/crispwright/tree/5643134172/overlay/scratch-gui/static/c64-open).
+
+CPC can mount a DSK on drive A. Use firmware with a suitable disk interface
+to issue disk commands. On C64, mount a PRG and click **Load PRG** after the
+ready prompt, then use RUN or SYS as appropriate. Click the screen to send
+keys, or send a whole line from the input field. The player runs at PAL
+timing and supports pause, resume and full screen. Disk changes last for
+the session. The C64 media path supports PRGs. Audio samples and a disk
+save control are outside this player.
+
+```sh
+node crispemu.js retro --machine cpc6128 --os os.rom --basic basic.rom --amsdos amsdos.rom --disk drive.dsk
+node crispemu.js retro --machine c64 --os kernal.bin --basic basic.bin --chars chargen.bin --type $'poke 49152,42\n' --peek c000
+```
+
+The CLI reports the PC, frame dimensions, frame digest and requested bytes.
+The API in retro.js exposes bounded PAL frame execution and key input.
 
 ## Countdown
 

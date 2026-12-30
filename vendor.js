@@ -9,7 +9,7 @@ const root = dirname(fileURLToPath(import.meta.url))
 // Additional engines are documented in engines/NOTICE.md.
 // Nothing inside an input directory decides which inventory is trusted.
 const pins = {
-  'engines': 'bf17fa2144f3cb3d2fffba1088ababe0ad44e370dc2b632f53f412271b2652e0',
+  'engines': 'ba08040949a7055889480876281391ef6dd89eeadf58bdbdbe3d5e5720ed91da',
   'cpu-cores': '955b3168603a98a7ea46470ab52fc1d50c9ab829c856afaa419dfc0ad8708f1c',
   'pc-emulator': 'a14ed2ffb415d503fd8bc6e9291a9459b220ff46991b41d81f600b5081653bb8'
 }
@@ -36,13 +36,13 @@ export async function exportBench(target, {cpu = join(root, 'cpu-cores'), pc} = 
     files.set('MACHINES.md', await readFile(join(root, 'MACHINES.md')))
     const guide = await readFile(join(root, 'README.md'), 'utf8')
     files.set('LAB.md', guide.slice(guide.indexOf('## Processor lab'), guide.indexOf('## Countdown')))
-    for (const file of ['lab.html', 'lab.js', 'lab-cli.js', 'v7-cli.js', 'lab-worker.js', 'lab-view.js', 'trainers.js', 'boards.js', 'esp32.js', 'computers.js', 'pdp11.js', 'intel-hex.js', 'debugger.js', 'avr.js', 'arm.js', 'emu8052.js', 'm68k.js', 'esp8266.js'])
+    for (const file of ['lab.html', 'lab.js', 'retro.html', 'retro.js', 'retro-view.js', 'retro-cli.js', 'lab-cli.js', 'v7-cli.js', 'lab-worker.js', 'lab-view.js', 'trainers.js', 'boards.js', 'esp32.js', 'computers.js', 'pdp11.js', 'intel-hex.js', 'debugger.js', 'avr.js', 'arm.js', 'emu8052.js', 'm68k.js', 'esp8266.js'])
       files.set(file, await readFile(join(root, file)))
   }
   for (const file of ['LICENSE', 'cli.js', 'smoke.js', 'view.js', 'countdown.js', 'index.html', 'trace.html', 'trace.js', 'trace-view.js', 'trace-cli.js', 'crispemu.js']) {
     let source = await readFile(join(root, file), 'utf8')
     if (!pc && file === 'index.html') source = source
-      .replace(/<a id="lab-link"[^>]+>[^<]+<\/a> · /, '')
+      .replace(/<a id="(?:lab|retro)-link"[^>]+>[^<]+<\/a> · /g, '')
       .replace(/ · <a href="\.\/pc-emulator\/[^"]+">[^<]+<\/a>/g, '')
     files.set(file, source)
   }

@@ -101,6 +101,7 @@ for dest, source, files in [
     ('pdp11', 'pdp11', ['pdp11.mjs', 'pdp11.wasm', 'Emscripten-AUTHORS.txt', 'Emscripten-LICENSE.txt',
                          'MUSL-COPYRIGHT.txt', 'LICENSE.txt', 'SOURCE-NOTICES.txt',
                          'compiler-rt-LICENSE.txt', 'llvm-libc-LICENSE.txt']),
+    ('chips', 'chips', ['bw-chips.mjs', 'bw-chips.wasm', 'manifest.json', 'LICENSE', 'NOTICE']),
     ('esp32', 'esp32sim', ['esp32sim.wasm', 'provenance.json']),
     ('m68k', 'musashi', ['musashi.mjs', 'musashi.wasm', 'manifest.json', 'NOTICE.txt',
                          'Emscripten-AUTHORS.txt', 'Emscripten-LICENSE.txt', 'MUSL-COPYRIGHT.txt',

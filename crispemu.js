@@ -6,7 +6,7 @@ import {extname} from 'node:path'
 import {pathToFileURL} from 'node:url'
 
 const routes = new Map([
-  ['lab', './lab-cli.js'], ['v7', './v7-cli.js'], ['countdown', './cli.js'], ['trace', './trace-cli.js'],
+  ['lab', './lab-cli.js'], ['v7', './v7-cli.js'], ['retro', './retro-cli.js'], ['countdown', './cli.js'], ['trace', './trace-cli.js'],
   ['rom', './cpu-cores/cpu-run.js'], ['pc', './pc-emulator/scripts/pc-run.mjs']
 ])
 const types = new Map(Object.entries({
@@ -17,7 +17,7 @@ const types = new Map(Object.entries({
 
 export async function serve(port = 8000) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw Error('Expected port 0–65535')
-  const files = new Set(['index.html', 'trace.html', 'view.js', 'countdown.js', 'trace.js', 'trace-view.js', 'LICENSE', 'lab.html', 'lab.js', 'lab-worker.js', 'lab-view.js', 'trainers.js', 'boards.js', 'esp32.js', 'computers.js', 'pdp11.js', 'intel-hex.js', 'debugger.js', 'avr.js', 'arm.js', 'emu8052.js', 'm68k.js', 'esp8266.js'])
+  const files = new Set(['index.html', 'trace.html', 'view.js', 'countdown.js', 'trace.js', 'trace-view.js', 'LICENSE', 'lab.html', 'lab.js', 'retro.html', 'retro-view.js', 'retro.js', 'lab-worker.js', 'lab-view.js', 'trainers.js', 'boards.js', 'esp32.js', 'computers.js', 'pdp11.js', 'intel-hex.js', 'debugger.js', 'avr.js', 'arm.js', 'emu8052.js', 'm68k.js', 'esp8266.js'])
   for (const dir of ['cpu-cores', 'pc-emulator', 'engines']) {
     let list
     try { list = await readFile(new URL(dir + '/SHA256SUMS', import.meta.url), 'utf8') }
@@ -59,7 +59,7 @@ async function main([command = 'gui', ...args]) {
     process.argv.splice(2, 1)
     await import(routes.get(command))
   } else if (['--help', '-h', 'help'].includes(command)) {
-    console.log('CrispEmu\n  gui [port]       Serve the workbench on loopback\n  countdown [1-255] Compare three CPUs\n  trace --help     Trace instructions and inspect memory\n  lab --help       Additional CPU profiles (complete package)\n  v7 --help        Boot UNIX V7 on PDP-11 (complete package)\n  rom --help       Run an 8-bit binary\n  pc --help        Run the optional 386 PC')
+    console.log('CrispEmu\n  gui [port]       Serve the workbench on loopback\n  countdown [1-255] Compare three CPUs\n  trace --help     Trace instructions and inspect memory\n  lab --help       Additional CPU profiles (complete package)\n  v7 --help        Boot UNIX V7 on PDP-11 (complete package)\n  retro --help     Boot CPC and C64 from ROM files\n  rom --help       Run an 8-bit binary\n  pc --help        Run the optional 386 PC')
   } else throw Error('Unknown command. Try crispemu --help')
 }
 

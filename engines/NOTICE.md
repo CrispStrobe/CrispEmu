@@ -48,3 +48,5 @@ unchanged cw-board files from 480fa501 under its default MPL-2.0 terms.
 The [PDP-11 trace](pdp11/NOTICE.md) uses SIMH. The CP/M board uses
 cw-board 480fa501 cpm-system.js under MPL-2.0 and the MIT BIOS from
 roms/cpm (computers/bios.asm and bios.bin). No CCP or BDOS is bundled.
+
+See [chips/SOURCE.md](chips/SOURCE.md) for the CPC and C64 WASM source and licenses.
