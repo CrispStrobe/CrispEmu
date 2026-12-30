@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {createRetro, keyCode} from './retro.js'
 
-import {d64Fixture, diskWithByte, cpcDiskRoms as cpcRoms} from './tools/retro-fixtures.mjs'
+import {d64Fixture, d64SequentialFixture, diskWithByte, cpcDiskRoms as cpcRoms} from './tools/retro-fixtures.mjs'
 
 function c64Roms() {
   const os = new Uint8Array(8192)
@@ -183,5 +183,31 @@ test('C64 KERNAL LOAD relocates bytes and VERIFY reports matches without changin
     assert.equal(guest.peek(0xc005), 0x50)
     assert.equal(guest.peek(0xc100), 0x5a, 'VERIFY leaves the changed byte intact')
     assert.deepEqual(Uint8Array.from(program.subarray(3), (_, i) => guest.peek(0xc101 + i)), program.subarray(3))
+  } finally { guest.close() }
+})
+
+test('C64 sequential KERNAL channels read across sectors and close at end of information', async () => {
+  const {image, data} = d64SequentialFixture()
+  const roms = c64Roms()
+  roms.os.set(new TextEncoder().encode('TEXT,S,R'), 0x100)
+  const store = (address, value) => [0xa9, value, 0x8d, address & 255, address >> 8]
+  const setup = [[0xb7, 8], [0xb8, 2], [0xb9, 2], [0xba, 8], [0xbb, 0], [0xbc, 0xe1]]
+    .flatMap(([address, value]) => store(address, value))
+  roms.os.set([
+    ...setup, 0x20, 0x4a, 0xf3,             // OPEN
+    0xa2, 2, 0x20, 0x0e, 0xf2,             // CHKIN
+    0xa0, 0, 0x20, 0x57, 0xf1,             // loop: CHRIN
+    0x99, 0, 0xc1, 0xc8, 0xd0, 0xf7,       // copy 256 bytes to RAM
+    0xa5, 0x90, 0x8d, 0, 0xc0,             // record READST workspace
+    0xa9, 2, 0x20, 0x91, 0xf2,             // CLOSE
+    0xa5, 0x98, 0x8d, 1, 0xc0, 0x02       // record file count and halt
+  ])
+  const guest = await createRetro('c64', {...roms, drive8: image})
+  try {
+    assert.deepEqual(guest.run(2).drive8Open, {filename: 'TEXT,S,R', logicalFile: 2, bytes: 256})
+    assert.deepEqual(Uint8Array.from(data, (_, i) => guest.peek(0xc100 + i)), data)
+    assert.equal(guest.peek(0xc000), 0x40)
+    assert.equal(guest.peek(0xc001), 0)
+    assert.equal(guest.peek(0x99), 0)
   } finally { guest.close() }
 })

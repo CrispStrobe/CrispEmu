@@ -19,7 +19,7 @@ try {
       resolve(bundle, 'crispemu.js'), 'retro', '--machine', 'c64',
       '--os', resolve(roms, 'kernal.bin'), '--basic', resolve(roms, 'basic.bin'),
       '--chars', resolve(roms, 'chargen.bin'), ...media, '--type', input,
-      '--peek', '90', '--peek', '806', '--peek', 'c000'
+      '--peek', '90', '--peek', '806', '--peek', 'c000', '--peek', 'c001'
     ], {encoding: 'utf8', timeout: 90_000}))
   }
 
@@ -64,7 +64,19 @@ try {
     filename: '$0:S*=P', address: 0x0801,
     bytes: copy.directoryPrg(0x0801, '$0:S*=P').length - 2
   })
-  console.log('Packaged C64: LOAD and RUN, VERIFY, SAVE, filtered directories, writable copies, and read-only mounts passed')
+  const records = new TextEncoder().encode('ALPHA\rBETA\r')
+  const seqDisk = join(scratch, 'sequential.d64')
+  const seqImage = d64Fixture().image
+  seqImage.set([0, records.length + 1, ...records], 4 * 256)
+  writeFileSync(seqDisk, seqImage)
+  const sequential = run([
+    '10 open2,8,2,"text,s,r"', '20 get#2,a$', '30 poke49152,asc(a$)',
+    '40 input#2,b$', '50 poke49153,asc(b$):close2', 'run', ''
+  ].join('\n'), ['--drive8', seqDisk])
+  assert.deepEqual(sequential.drive8Open, {filename: 'TEXT,S,R', logicalFile: 2, bytes: records.length})
+  assert.equal(sequential.memory.c000, 65)
+  assert.equal(sequential.memory.c001, 76)
+  console.log('Packaged C64: drive 8 load, verify, save, directories, writable copies and sequential input passed')
 } finally {
   rmSync(scratch, {recursive: true, force: true})
 }

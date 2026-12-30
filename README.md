@@ -8,7 +8,7 @@ Try **Instruction trace → Run** twice, then select step 2. RAM at $4000 goes b
 
 ## Downloads
 
-[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.21.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.21.0)
+[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.22.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.22.0)
 
 The portable ZIP needs Node for the CLI or a local web server for the GUI. The Mac preview bundles Node. From its extracted directory, run `./crispemu gui` or `./crispemu countdown 8`. It is a terminal launcher with a browser interface and is unsigned. Use the source or portable build if macOS blocks it.
 
@@ -256,8 +256,11 @@ D64** or **Make writable copy**, enter `SAVE"filename",8` from BASIC, and
 use **Download D64** to keep the result. Writable copies support standard
 35-track images with closed PRG, SEQ and USR entries and a consistent
 allocation map. The original image and existing filenames are preserved.
-Physical IEC, OPEN and DOS commands are outside this preview. The reader
-checks error maps for the directory and selected file on read-only images. See the
+Read an existing closed SEQ file with `OPEN 2,8,2,"NOTES,S,R"`, then use
+`GET#2` or `INPUT#2` in a BASIC program and finish with `CLOSE 2`. Sequential
+channels are read-only. Physical IEC, file output channels and DOS commands
+are outside this preview. The reader checks error maps for the directory
+and selected file on read-only images. See the
 [VICE D64 format reference](https://vice-emu.sourceforge.io/vice_17.html).
 
 Click the screen to send keys, or send a whole line from the input field.

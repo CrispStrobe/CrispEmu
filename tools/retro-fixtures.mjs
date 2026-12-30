@@ -61,3 +61,22 @@ export function d64Fixture(tracks = 35, errors = false) {
   image.set([0, 3, 0x39, 0x72], 512)
   return {image, directory, program}
 }
+
+// An original PETSCII file spanning two sectors, with a second
+// empty file for end-of-information handling.
+export function d64SequentialFixture() {
+  const {image, directory} = d64Fixture()
+  const encode = text => new TextEncoder().encode(text)
+  const data = new Uint8Array(256).fill(65, 0, 254)
+  data.set(encode('XY'), 254)
+  image.set([1, 5], 4 * 256)
+  image.set(data.subarray(0, 254), 4 * 256 + 2)
+  image.set([0, 3, 88, 89], 5 * 256)
+  image[directory + 126] = 2
+  image.set([0x81, 1, 6], directory + 130)
+  image.fill(0xa0, directory + 133, directory + 149)
+  image.set(encode('EMPTY'), directory + 133)
+  image[directory + 158] = 1
+  image.set([0, 1], 6 * 256)
+  return {image, data}
+}

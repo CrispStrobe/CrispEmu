@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {copyD64, createD64, openD64} from './d64.js'
-import {d64Fixture} from './tools/retro-fixtures.mjs'
+import {d64Fixture, d64SequentialFixture} from './tools/retro-fixtures.mjs'
 
 test('D64 reads standard and extended geometries with or without error maps', () => {
   for (const tracks of [35, 40, 42]) for (const errors of [false, true]) {
@@ -195,4 +195,16 @@ test('BASIC directories report standard BAM free space independently of the filt
   assert.match(text, /BLOCKS FREE\./)
   image[directory - 256 + 4]++
   assert.doesNotMatch(new TextDecoder().decode(openD64(image).directoryPrg(0x0801)), /BLOCKS FREE/)
+})
+
+test('sequential reads return the complete sector chain without a PRG header', () => {
+  const {image, data} = d64SequentialFixture()
+  const disk = openD64(image)
+  assert.deepEqual(disk.readSequential('0:T?X*,S,R'), data)
+  assert.deepEqual(disk.readSequential('EMPTY'), new Uint8Array(0))
+  assert.equal(disk.readSequential('RUN ME'), undefined)
+  assert.throws(() => disk.readSequential('TEXT,S,W'), /sequential filename/)
+  image[5 * 256] = 1
+  image[5 * 256 + 1] = 4
+  assert.throws(() => openD64(image).readSequential('TEXT'), /Invalid D64 file chain/)
 })

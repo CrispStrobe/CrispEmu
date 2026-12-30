@@ -103,6 +103,34 @@ export function openD64(input) {
     index = data[1]
   }
 
+  function readFile(file) {
+    const chunks = []
+    const visited = new Set()
+    let {track, index} = file
+    if (!track) throw Error('Missing D64 file chain')
+    let length = 0
+    while (track) {
+      const key = track * 256 + index
+      if (visited.has(key) || (track === 18 && directory.has(index)))
+        throw Error('Invalid D64 file chain')
+      visited.add(key)
+      const data = sector(track, index)
+      track = data[0]
+      index = data[1]
+      if (!track && !index) throw Error('Invalid D64 final sector length')
+      const chunk = track ? data.subarray(2) : data.subarray(2, index + 1)
+      chunks.push(chunk)
+      length += chunk.length
+    }
+    const result = new Uint8Array(length)
+    let offset = 0
+    for (const chunk of chunks) {
+      result.set(chunk, offset)
+      offset += chunk.length
+    }
+    return result
+  }
+
   let blocksFree
   if (tracks === 35 && header[2] === 0x41 && [...directory].every(index => !free(bytes, 18, index))) {
     let count = 0
@@ -154,31 +182,17 @@ export function openD64(input) {
       if (!Number.isInteger(number) || number < 1 || number > programs.length)
         throw Error('Choose a PRG entry from this disk')
       const file = programs[number - 1]
-      const chunks = []
-      const visited = new Set()
-      let {track, index} = file
-      let length = 0
-      while (track) {
-        const key = track * 256 + index
-        if (visited.has(key) || (track === 18 && directory.has(index)))
-          throw Error('Invalid D64 file chain')
-        visited.add(key)
-        const data = sector(track, index)
-        track = data[0]
-        index = data[1]
-        if (!track && !index) throw Error('Invalid D64 final sector length')
-        const chunk = track ? data.subarray(2) : data.subarray(2, index + 1)
-        chunks.push(chunk)
-        length += chunk.length
-      }
-      if (length < 3) throw Error('D64 PRG has no load address or payload')
-      const prg = new Uint8Array(length)
-      let offset = 0
-      for (const chunk of chunks) {
-        prg.set(chunk, offset)
-        offset += chunk.length
-      }
+      const prg = readFile(file)
+      if (prg.length < 3) throw Error('D64 PRG has no load address or payload')
       return prg
+    },
+    readSequential(request) {
+      const match = /^(?:0:)?([^,:]+)(?:,S(?:,R)?)?$/.exec(request)
+      if (!match) throw Error('Use a sequential filename with optional ,S,R')
+      const pattern = Uint8Array.from(match[1], char => char.charCodeAt(0))
+      const file = files.find(({flags, nameBytes}) => (flags & 0x8f) === 0x81 && matches(nameBytes, pattern))
+      if (!file) return undefined
+      return readFile(file)
     }
   }
 }

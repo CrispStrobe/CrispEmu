@@ -60,7 +60,7 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
   let writable = copyDrive8 !== undefined ? copyD64(copyDrive8) :
     newDrive8 !== undefined ? createD64(newDrive8) : undefined
   let c64Disk = writable ? openD64(writable.snapshot()) : drive8 === undefined ? undefined : openD64(drive8)
-  let lastLoad, lastSave
+  let lastLoad, lastSave, lastOpen
 
   const {default: create} = await import('./engines/chips/bw-chips.mjs')
   const core = await create()
@@ -188,6 +188,43 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
     }
   }
 
+  function finishDriveOpen() {
+    const filename = String.fromCharCode(...driveFilename())
+    const secondary = peek(0xb9)
+    let bytes, error = 0, detail
+    if (secondary === 1 || secondary >= 15) {
+      error = 7
+      detail = 'Drive 8 supports read-only sequential channels'
+    } else {
+      try {
+        bytes = c64Disk.readSequential(filename)
+        if (!bytes) {
+          error = 4
+          detail = 'Sequential file not found'
+        }
+      } catch (cause) {
+        error = 4
+        detail = cause.message
+      }
+    }
+    let result
+    try {
+      result = withMedia([bytes?.length ? bytes : undefined],
+        (ptr, size) => core._bw_c64_open_result(handle, ptr, size, error))
+    } catch (cause) {
+      error = 5
+      detail = cause.message
+      result = core._bw_c64_open_result(handle, 0, 0, error)
+    }
+    const logicalFile = peek(0xb8)
+    if (!result) {
+      lastOpen = {filename, logicalFile, bytes: bytes.length}
+      return
+    }
+    const reasons = {1: 'Too many open files', 2: 'File or channel already open', 6: 'Invalid logical file'}
+    lastOpen = {filename, logicalFile, error: result === error ? detail : reasons[result] ?? 'Could not open file'}
+  }
+
   function key(code, pressed) {
     if (code === 255) core._bw_c64_restore(handle, Number(pressed))
     else if (pressed) core._bw_key_down(handle, code)
@@ -196,7 +233,7 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
   function setDrive8(catalog, writer) {
     c64Disk = catalog
     writable = writer
-    lastLoad = lastSave = undefined
+    lastLoad = lastSave = lastOpen = undefined
     core._bw_c64_drive8_load(handle, c64Disk ? 1 : 0)
   }
   function requireC64() {
@@ -281,6 +318,7 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
         cycles += core._bw_exec(handle, palFrameUs)
         if (c64Disk && core._bw_c64_load_pending(handle)) finishDriveLoad()
         if (c64Disk && core._bw_c64_save_pending(handle)) finishDriveSave()
+        if (c64Disk && core._bw_c64_open_pending(handle)) finishDriveOpen()
         const sampleCount = onAudio ? core._bw_audio_count(handle) : 0
         const pointer = sampleCount ? core._bw_audio_ptr(handle) >>> 2 : 0
         const samples = sampleCount ? core.HEAPF32.slice(pointer, pointer + sampleCount) : undefined
@@ -290,7 +328,8 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
       }
       return {machine, frames, cycles, pc: core._bw_cpu_reg(handle, 0), pendingKeys: queue.length,
         ...(lastLoad ? {drive8: {...lastLoad}} : {}),
-        ...(lastSave ? {drive8Save: {...lastSave}} : {})}
+        ...(lastSave ? {drive8Save: {...lastSave}} : {}),
+        ...(lastOpen ? {drive8Open: {...lastOpen}} : {})}
     },
     peek(address) {
       requireOpen()
