@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Usage: JSDOM_PATH=... node tools/check-retro-dom.mjs PORTABLE_DIRECTORY ROM_DIRECTORY
 import assert from 'node:assert/strict'
-import {diskWithByte} from './retro-fixtures.mjs'
+import {diskWithByte, d64Fixture} from './retro-fixtures.mjs'
 import {readFileSync} from 'node:fs'
 import {createRequire} from 'node:module'
 import {join, resolve} from 'node:path'
@@ -84,6 +84,22 @@ for (const machine of ['cpc6128', 'c64']) {
     media('basic', 'c64-open/basic.bin')
     media('chars', 'c64-open/chargen.bin')
     media('prg', 'c64-open/compact-c64.prg')
+    const {image, program} = d64Fixture()
+    inputFile('d64', 'programs.d64', image)
+    await $('d64').onchange()
+    assert.equal($('d64-entry').options.length, 2)
+    assert.equal($('d64-load').disabled, true)
+    assert.equal($('d64-export').disabled, false)
+    let prgUrl
+    const clickAnchor = window.HTMLAnchorElement.prototype.click
+    window.HTMLAnchorElement.prototype.click = function() { prgUrl = this.href }
+    try { $('d64-export').click() }
+    finally { window.HTMLAnchorElement.prototype.click = clickAnchor }
+    assert.deepEqual(new Uint8Array(await (await fetch(prgUrl)).arrayBuffer()), program)
+    inputFile('d64', 'invalid.d64', new Uint8Array(512))
+    await $('d64').onchange()
+    assert.match($('error').textContent, /D64 image/)
+    assert.equal($('d64-status').value, 'CRISPEMU · 2 PRG files')
   }
   await $('boot').onclick()
   assert.equal($('status').value, 'Running')
@@ -133,6 +149,9 @@ for (const machine of ['cpc6128', 'c64']) {
   if (!cpc) {
     $('load').click()
     assert.equal($('status').value, 'PRG loaded')
+    $('d64-entry').value = '1'
+    $('d64-load').click()
+    assert.equal($('status').value, 'RUN ME · PRG loaded')
   }
   $('pause').click()
   tick(1)

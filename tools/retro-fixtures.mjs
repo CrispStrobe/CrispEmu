@@ -27,3 +27,37 @@ export function cpcDiskRoms(writeValue, partial = false) {
   ])
   return {os, basic: new Uint8Array(16384)}
 }
+
+// Test-only directory and two original PRGs. The first is a BASIC POKE
+// program, and the second spans two sectors so terminal length is exercised.
+export function d64Fixture(tracks = 35, errors = false) {
+  const sectors = tracks === 35 ? 683 : tracks === 40 ? 768 : 802
+  const image = new Uint8Array(sectors * (errors ? 257 : 256))
+  if (errors) image.fill(1, sectors * 256)
+  const bam = 17 * 21 * 256
+  const directory = bam + 256
+  const text = new TextEncoder()
+  image.set([18, 1, 65], bam)
+  image.fill(0xa0, bam + 0x90, bam + 0xa0)
+  image.set(text.encode('CRISPEMU'), bam + 0x90)
+  image.set([0, 0xff], directory)
+  function entry(slot, name, type, block, count) {
+    const at = directory + slot * 32
+    image.set([type, 1, block], at + 2)
+    image.fill(0xa0, at + 5, at + 21)
+    image.set(text.encode(name), at + 5)
+    image[at + 30] = count
+  }
+  entry(0, 'RUN ME', 0x82, 0, 1)
+  entry(1, 'TWO BLOCKS', 0xc2, 1, 2)
+  entry(2, 'OPEN', 2, 3, 1)
+  entry(3, 'TEXT', 0x81, 4, 1)
+  const body = Uint8Array.of(0x97, ...text.encode('49152,42'), 0)
+  const next = 0x0801 + body.length + 4
+  const program = Uint8Array.of(1, 8, next & 255, next >> 8, 10, 0, ...body, 0, 0)
+  image.set([0, program.length + 1, ...program])
+  image.set([1, 2, 1, 0xc0], 256)
+  image.fill(0x5a, 260, 512)
+  image.set([0, 3, 0x39, 0x72], 512)
+  return {image, directory, program}
+}

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import {createRetro, keyCode, joystickBits, CPC_DISK_LIMIT, PRG_LIMIT} from './retro.js'
+import {openD64, D64_LIMIT} from './d64.js'
 import {createRetroAudio} from './retro-audio.js'
 
 const get = id => document.getElementById(id)
@@ -11,7 +12,22 @@ const port = get('joystick-port')
 const buttons = new Map()
 const keys = new Map()
 let guest, timer, sound, openingSound, diskMounted = false
-let launch = 0, diskRequest = 0
+let launch = 0, diskRequest = 0, d64Request = 0
+let catalog
+function updateD64() {
+  const hasPrograms = Boolean(catalog?.entries.length)
+  get('d64-entries').hidden = !hasPrograms
+  get('d64-load').disabled = !hasPrograms || !guest
+  get('d64-export').disabled = !hasPrograms
+}
+function download(bytes, name) {
+  const url = URL.createObjectURL(new Blob([bytes], {type: 'application/octet-stream'}))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
 
 function joystickPort() {
   return Number(port.value) || (machine.value === 'c64' ? 2 : 1)
@@ -54,6 +70,7 @@ function stop(message) {
   guest?.close()
   guest = undefined
   diskMounted = false
+  updateD64()
   updateDrive()
   closeSound()
   media.disabled = get('boot').disabled = get('disk').disabled = false
@@ -110,6 +127,7 @@ get('boot').onclick = async () => {
     const loaded = await createRetro(id, options)
     if (ticket !== launch) { loaded.close(); return }
     guest = loaded
+    updateD64()
     get('disk').disabled = false
     pause.disabled = get('fullscreen').disabled = false
     updateSound()
@@ -129,7 +147,12 @@ machine.onchange = () => {
   error.textContent = ''
   get('os-label').textContent = machine.value === 'c64' ? 'KERNAL ROM' : 'OS ROM'
   get('drive').hidden = get('cpc').hidden = machine.value !== 'cpc6128'
-  get('c64').hidden = machine.value !== 'c64'
+  get('d64-controls').hidden = get('c64').hidden = machine.value !== 'c64'
+  d64Request++
+  catalog = undefined
+  get('d64').value = ''
+  get('d64-status').value = ''
+  updateD64()
 }
 pause.onclick = () => {
   if (!guest) return
@@ -193,13 +216,56 @@ get('save-disk').onclick = () => {
   if (!guest || !diskMounted) return
   try {
     const disk = guest.saveDisk()
-    const url = URL.createObjectURL(new Blob([disk], {type: 'application/octet-stream'}))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = 'cpc-drive-a.dsk'
-    link.click()
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    download(disk, 'cpc-drive-a.dsk')
     status.value = 'Drive A image exported'
+    error.textContent = ''
+  } catch (cause) { error.textContent = cause.message }
+}
+get('d64').onchange = async () => {
+  if (!get('d64').files[0] || machine.value !== 'c64') return
+  const ticket = ++d64Request
+  try {
+    const bytes = await file('d64', D64_LIMIT)
+    if (ticket !== d64Request) return
+    const disk = openD64(bytes)
+    const select = get('d64-entry')
+    select.replaceChildren()
+    for (const {number, name, blocks} of disk.entries) {
+      const option = document.createElement('option')
+      option.value = number
+      option.textContent = number + ' · ' + (name || 'Untitled') + ' · ' + blocks + ' blocks'
+      select.append(option)
+    }
+    catalog = disk
+    get('d64-status').value = (disk.title || 'D64') + ' · ' + disk.entries.length + ' PRG files'
+    error.textContent = ''
+    updateD64()
+  } catch (cause) {
+    if (ticket === d64Request) {
+      get('d64').value = ''
+      error.textContent = cause.message
+    }
+  }
+}
+function selectedPrg() {
+  if (!catalog?.entries.length) throw Error('Open a D64 containing a PRG')
+  const number = Number(get('d64-entry').value)
+  return {bytes: catalog.readPrg(number), name: catalog.entries[number - 1].name}
+}
+get('d64-export').onclick = () => {
+  try {
+    const {bytes, name} = selectedPrg()
+    const safeName = name.replace(/[^a-z0-9_-]+/gi, '_') || 'program'
+    download(bytes, safeName + '.prg')
+    error.textContent = ''
+  } catch (cause) { error.textContent = cause.message }
+}
+get('d64-load').onclick = () => {
+  if (!guest || machine.value !== 'c64') return
+  try {
+    const {bytes, name} = selectedPrg()
+    guest.loadProgram(bytes)
+    status.value = (name || 'Program') + ' · PRG loaded'
     error.textContent = ''
   } catch (cause) { error.textContent = cause.message }
 }
@@ -273,4 +339,7 @@ get('typing').onsubmit = event => {
     error.textContent = ''
   } catch (cause) { error.textContent = cause.message }
 }
-window.addEventListener('pagehide', () => stop('Stopped'))
+window.addEventListener('pagehide', () => {
+  d64Request++
+  stop('Stopped')
+})

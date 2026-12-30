@@ -8,7 +8,7 @@ Try **Instruction trace → Run** twice, then select step 2. RAM at $4000 goes b
 
 ## Downloads
 
-[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.15.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.15.0)
+[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.16.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.16.0)
 
 The portable ZIP needs Node for the CLI or a local web server for the GUI. The Mac preview bundles Node. From its extracted directory, run `./crispemu gui` or `./crispemu countdown 8`. It is a terminal launcher with a browser interface and is unsigned. Use the source or portable build if macOS blocks it.
 
@@ -236,19 +236,28 @@ in Crispwright’s [CPC ROM directory](https://github.com/CrispStrobe/crispwrigh
 and [C64 ROM directory](https://github.com/CrispStrobe/crispwright/tree/5643134172/overlay/scratch-gui/static/c64-open).
 
 CPC can mount, swap and eject a DSK on drive A while running. Use firmware
-with a suitable disk interface to issue disk commands. On C64, mount a PRG and click **Load PRG** after the
-ready prompt, then use RUN or SYS as appropriate. Click the screen to send
-keys, or send a whole line from the input field. The player runs at PAL
-timing and supports pause, resume and full screen. Select **Enable sound**
-to hear the CPC PSG or C64 SID. Select a joystick under **Screen keys**
-to use the arrow keys and Space, or use the on-screen joystick buttons.
-The CPC offers one port and the C64 offers two. Use **Save DSK** to
-download the CPC drive’s current image once disk activity has finished. Mount the exported file to keep the guest’s
-changes across sessions. The C64 media path supports PRGs.
+with a suitable disk interface to issue disk commands. Use **Save DSK** to
+download the drive’s current image once disk activity has finished.
+
+On C64, mount a PRG and click **Load PRG** after the ready prompt, then use
+RUN or SYS as appropriate. Under **Browse D64**, select a 35-, 40- or
+42-track disk image and choose a closed PRG from its directory. Extract it
+or load it after the C64 reaches the ready prompt. The player reads the
+file on the host and loads its bytes into the C64. Guest IEC disk commands
+require drive emulation. The reader checks error maps for the directory
+and selected file. See the [VICE D64 format reference](https://vice-emu.sourceforge.io/vice_17.html).
+
+Click the screen to send keys, or send a whole line from the input field.
+The player runs at PAL timing and supports pause, resume and full screen.
+Select **Enable sound** to hear the CPC PSG or C64 SID. Select a joystick
+under **Screen keys** to use the arrow keys and Space, or use the on-screen
+joystick buttons. The CPC offers one port and the C64 offers two.
 
 ```sh
 node crispemu.js retro --machine cpc6128 --os os.rom --basic basic.rom --amsdos amsdos.rom --disk drive.dsk --save-disk copy.dsk
-node crispemu.js retro --machine c64 --os kernal.bin --basic basic.bin --chars chargen.bin --type $'poke 49152,42\n' --peek c000
+node crispemu.js retro --d64 programs.d64 --list-d64
+node crispemu.js retro --d64 programs.d64 --entry 1 --extract-prg example.prg
+node crispemu.js retro --machine c64 --os kernal.bin --basic basic.bin --chars chargen.bin --d64 programs.d64 --entry 1 --type $'run\n'
 ```
 
 The CLI reports the PC, frame dimensions, frame digest and requested bytes.

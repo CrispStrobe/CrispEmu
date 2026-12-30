@@ -2,13 +2,15 @@
 import {open, writeFile} from 'node:fs/promises'
 import {parseArgs} from 'node:util'
 import {createHash} from 'node:crypto'
+import {openD64, D64_LIMIT} from './d64.js'
 import {createRetro, CPC_DISK_LIMIT, PRG_LIMIT} from './retro.js'
 
 const {values} = parseArgs({options: {
   machine: {type: 'string'}, os: {type: 'string'}, basic: {type: 'string'},
   chars: {type: 'string'}, amsdos: {type: 'string'}, upper: {type: 'string', multiple: true},
   disk: {type: 'string'}, 'save-disk': {type: 'string'}, prg: {type: 'string'}, type: {type: 'string'},
-  frames: {type: 'string', default: '150'}, peek: {type: 'string', multiple: true},
+  d64: {type: 'string'}, entry: {type: 'string'}, 'list-d64': {type: 'boolean'},
+  'extract-prg': {type: 'string'}, frames: {type: 'string', default: '150'}, peek: {type: 'string', multiple: true},
   help: {type: 'boolean'}
 }})
 async function media(path, max) {
@@ -26,12 +28,32 @@ async function media(path, max) {
     return bytes
   } finally { await file.close() }
 }
+function selectPrg(disk, entry) {
+  if (entry === undefined && disk.entries.length === 1) return disk.readPrg(1)
+  if (typeof entry !== 'string' || !/^[1-9]\d*$/.test(entry)) throw Error('Choose a PRG with --entry NUMBER')
+  return disk.readPrg(Number(entry))
+}
 if (values.help) {
   console.log(`crispemu retro --machine cpc6128|c64 --os FILE --basic FILE
 CPC: [--amsdos FILE] [--upper SLOT:FILE]... [--disk IMAGE.DSK] [--save-disk COPY.DSK]
-C64: --chars FILE [--prg PROGRAM.PRG]  (--os is the KERNAL)
+C64: --chars FILE [--prg PROGRAM.PRG | --d64 IMAGE.D64 --entry NUMBER]  (--os is the KERNAL)
+List: --d64 IMAGE.D64 --list-d64
+Extract: --d64 IMAGE.D64 --entry NUMBER --extract-prg OUTPUT.PRG
 Both: [--frames 0–600] [--type TEXT] [--peek HEX]...`)
+} else if (values['list-d64'] || values['extract-prg'] !== undefined) {
+  if (!values.d64 || (values['list-d64'] && (values['extract-prg'] !== undefined || values.entry !== undefined)))
+    throw Error('Choose --d64 with either --list-d64 or --extract-prg')
+  const disk = openD64(await media(values.d64, D64_LIMIT))
+  if (values['list-d64']) {
+    console.log(JSON.stringify({title: disk.title, tracks: disk.tracks, entries: disk.entries}))
+  } else {
+    await writeFile(values['extract-prg'], selectPrg(disk, values.entry), {flag: 'wx'})
+    console.log(JSON.stringify({savedPrg: values['extract-prg']}))
+  }
 } else {
+  if (values.d64 !== undefined && (values.machine !== 'c64' || values.prg !== undefined))
+    throw Error('Use --d64 on a C64 without --prg')
+  if (values.entry !== undefined && values.d64 === undefined) throw Error('--entry requires --d64')
   if (values['save-disk'] !== undefined && (values.machine !== 'cpc6128' || !values.disk))
     throw Error('--save-disk requires a CPC and --disk')
   const count = Number(values.frames)
@@ -46,10 +68,12 @@ Both: [--frames 0–600] [--type TEXT] [--peek HEX]...`)
     if (!match) throw Error('Use SLOT:FILE for an upper ROM')
     upper.push({slot: Number(match[1]), bytes: await media(match[2], 16384)})
   }
+  const prg = values.d64 ? selectPrg(openD64(await media(values.d64, D64_LIMIT)), values.entry) :
+    await media(values.prg, PRG_LIMIT)
   const guest = await createRetro(values.machine, {
     os: await media(values.os, 16384), basic: await media(values.basic, 16384),
     chars: await media(values.chars, 4096), amsdos: await media(values.amsdos, 16384),
-    upper, disk: await media(values.disk, CPC_DISK_LIMIT), prg: await media(values.prg, PRG_LIMIT)
+    upper, disk: await media(values.disk, CPC_DISK_LIMIT), prg
   })
   try {
     guest.run(count)

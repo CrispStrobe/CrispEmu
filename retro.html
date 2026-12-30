@@ -37,6 +37,15 @@ canvas:fullscreen{width:100%;height:100%;background:#000}
 <label>Drive A DSK <input type="file" id="disk" accept=".dsk"></label>
 <button id="save-disk" disabled>Save DSK</button><button id="eject" disabled>Eject</button><output id="disk-status"></output>
 </div>
+<section id="d64-controls" hidden aria-label="C64 disk files">
+<div class="row"><label>Browse D64 <input type="file" id="d64" accept=".d64"></label>
+<output id="d64-status"></output></div>
+<div class="row" id="d64-entries" hidden>
+<label>Program <select id="d64-entry"></select></label>
+<button id="d64-load" disabled>Load program</button>
+<button id="d64-export" disabled>Extract PRG</button>
+</div>
+</section>
 <div class="row"><button id="boot">Boot</button><button id="pause" disabled>Pause</button>
 <button id="stop" disabled>Stop</button><button id="load" hidden>Load PRG</button>
 <button id="sound" disabled aria-pressed="false">Enable sound</button><button id="fullscreen" disabled>Full screen</button></div>

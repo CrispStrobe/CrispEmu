@@ -36,7 +36,7 @@ export async function exportBench(target, {cpu = join(root, 'cpu-cores'), pc} = 
     files.set('MACHINES.md', await readFile(join(root, 'MACHINES.md')))
     const guide = await readFile(join(root, 'README.md'), 'utf8')
     files.set('LAB.md', guide.slice(guide.indexOf('## Processor lab'), guide.indexOf('## Countdown')))
-    for (const file of ['lab.html', 'lab.js', 'retro.html', 'retro.js', 'retro-view.js', 'retro-audio.js', 'retro-cli.js', 'lab-cli.js', 'v7-cli.js', 'lab-worker.js', 'lab-view.js', 'trainers.js', 'boards.js', 'esp32.js', 'computers.js', 'pdp11.js', 'intel-hex.js', 'debugger.js', 'avr.js', 'arm.js', 'emu8052.js', 'm68k.js', 'esp8266.js'])
+    for (const file of ['lab.html', 'lab.js', 'retro.html', 'retro.js', 'retro-view.js', 'd64.js', 'retro-audio.js', 'retro-cli.js', 'lab-cli.js', 'v7-cli.js', 'lab-worker.js', 'lab-view.js', 'trainers.js', 'boards.js', 'esp32.js', 'computers.js', 'pdp11.js', 'intel-hex.js', 'debugger.js', 'avr.js', 'arm.js', 'emu8052.js', 'm68k.js', 'esp8266.js'])
       files.set(file, await readFile(join(root, file)))
   }
   for (const file of ['LICENSE', 'cli.js', 'smoke.js', 'view.js', 'countdown.js', 'index.html', 'trace.html', 'trace.js', 'trace-view.js', 'trace-cli.js', 'crispemu.js']) {

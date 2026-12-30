@@ -45,11 +45,13 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
       throw Error('Choose a CPC DSK of 257–' + CPC_DISK_LIMIT + ' bytes')
   }
   if (disk !== undefined) checkDisk(disk)
-  if (prg) {
-    if (!(prg instanceof Uint8Array) || prg.length < 3 || prg.length > PRG_LIMIT)
+  function checkProgram(bytes) {
+    if (cpc) throw Error('PRG loading requires a C64')
+    if (!(bytes instanceof Uint8Array) || bytes.length < 3 || bytes.length > PRG_LIMIT)
       throw Error('Choose a C64 PRG with a load address and a payload')
-    if ((prg[0] | prg[1] << 8) + prg.length - 2 > 65536) throw Error('PRG exceeds C64 memory')
+    if ((bytes[0] | bytes[1] << 8) + bytes.length - 2 > 65536) throw Error('PRG exceeds C64 memory')
   }
+  if (prg !== undefined) checkProgram(prg)
 
   const {default: create} = await import('./engines/chips/bw-chips.mjs')
   const core = await create()
@@ -91,18 +93,20 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
     throw error
   }
 
-  let frames = 0, cycles = 0, held = null, gap = false, unloadedPrg = prg
+  let frames = 0, cycles = 0, held = null, gap = false, unloadedPrg = prg?.slice()
   const queue = []
   const joystick = [0, 0]
   function requireOpen() {
     if (!handle) throw Error('Machine session is closed')
   }
-  function loadProgram() {
+  function loadProgram(bytes) {
     requireOpen()
-    if (!unloadedPrg) return
-    if (!withMedia([unloadedPrg], (ptr, size) => core._bw_quickload(handle, ptr, size, 0)))
+    const program = bytes ?? unloadedPrg
+    if (program === undefined) return
+    checkProgram(program)
+    if (!withMedia([program], (ptr, size) => core._bw_quickload(handle, ptr, size, 0)))
       throw Error('C64 rejected the PRG')
-    unloadedPrg = undefined
+    if (bytes === undefined) unloadedPrg = undefined
   }
   function key(code, pressed) {
     if (code === 255) core._bw_c64_restore(handle, Number(pressed))
