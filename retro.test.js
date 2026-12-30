@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {createRetro, keyCode} from './retro.js'
+import {openD64} from './d64.js'
 
 import {d64Fixture, d64SequentialFixture, diskWithByte, cpcDiskRoms as cpcRoms} from './tools/retro-fixtures.mjs'
 
@@ -209,5 +210,31 @@ test('C64 sequential KERNAL channels read across sectors and close at end of inf
     assert.equal(guest.peek(0xc000), 0x40)
     assert.equal(guest.peek(0xc001), 0)
     assert.equal(guest.peek(0x99), 0)
+  } finally { guest.close() }
+})
+
+test('C64 sequential output commits a multi-sector file only when CLOSE executes', async () => {
+  const roms = c64Roms()
+  roms.os.set(new TextEncoder().encode('NOTES,S,W'), 0x100)
+  const store = (address, value) => [0xa9, value, 0x8d, address & 255, address >> 8]
+  const setup = [[0xb7, 9], [0xb8, 2], [0xb9, 2], [0xba, 8], [0xbb, 0], [0xbc, 0xe1]]
+    .flatMap(([address, value]) => store(address, value))
+  roms.os.set([
+    ...setup, 0x20, 0x4a, 0xf3,             // OPEN
+    0xa2, 2, 0x20, 0x50, 0xf2,             // CHKOUT
+    0xa0, 0, 0xa9, 65, 0x20, 0xca, 0xf1,   // write 256 A bytes through CHROUT
+    0xc8, 0xd0, 0xfa,
+    0xa9, 2, 0x20, 0x91, 0xf2,             // CLOSE
+    0xa5, 0x98, 0x8d, 0, 0xc0, 0x02       // record file count and halt
+  ])
+  const guest = await createRetro('c64', {...roms, newDrive8: 'CLASS DISK'})
+  try {
+    assert.deepEqual(guest.run(1).drive8Open, {filename: 'NOTES,S,W', logicalFile: 2, mode: 'write'})
+    assert.equal(openD64(guest.exportDrive8()).fileCount, 0)
+    assert.deepEqual(guest.run(2).drive8Save, {filename: 'NOTES', sequence: 1, bytes: 256, type: 'SEQ'})
+    const disk = openD64(guest.exportDrive8())
+    assert.deepEqual(disk.readSequential('NOTES'), new Uint8Array(256).fill(65))
+    assert.equal(guest.peek(0xc000), 0)
+    assert.equal(guest.peek(0x9a), 3)
   } finally { guest.close() }
 })

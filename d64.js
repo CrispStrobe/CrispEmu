@@ -47,6 +47,24 @@ function matches(name, pattern) {
   return pattern.length === name.length
 }
 
+function sameName(left, right) {
+  return left.length === right.length && left.every((byte, i) => byte === right[i])
+}
+
+function checkWritableName(name) {
+  if (!(name instanceof Uint8Array) || name.length < 1 || name.length > 16 ||
+      name.some(byte => byte < 0x20 || (byte >= 0x7f && byte <= 0xa0) || ',:*?"$@'.includes(String.fromCharCode(byte))))
+    throw Error('Use a filename of 1–16 characters without wildcards or DOS syntax')
+}
+
+export function sequentialOutputName(request) {
+  const match = /^(?:0:)?([^,:]+), *S *, *W *$/.exec(request)
+  if (!match) return undefined
+  const name = Uint8Array.from(match[1], char => char.charCodeAt(0))
+  checkWritableName(name)
+  return name
+}
+
 function countFree(bytes, track) {
   let count = 0
   for (let sector = 0; sector < sectorsOnTrack(track); sector++) {
@@ -145,7 +163,11 @@ export function openD64(input) {
   return {
     title,
     tracks,
+    fileCount: files.length,
     entries: programs.map(({nameBytes, blocks}, i) => ({number: i + 1, name: diskName(nameBytes), blocks})),
+    hasFile(name) {
+      return files.some(({nameBytes}) => sameName(nameBytes, name))
+    },
     findPrg(pattern) {
       if (!(pattern instanceof Uint8Array) || !pattern.length) return undefined
       const index = programs.findIndex(({nameBytes}) => matches(nameBytes, pattern))
@@ -187,7 +209,7 @@ export function openD64(input) {
       return prg
     },
     readSequential(request) {
-      const match = /^(?:0:)?([^,:]+)(?:,S(?:,R)?)?$/.exec(request)
+      const match = /^(?:0:)?([^,:]+)(?:, *S *(?:, *R *)?)?$/.exec(request)
       if (!match) throw Error('Use a sequential filename with optional ,S,R')
       const pattern = Uint8Array.from(match[1], char => char.charCodeAt(0))
       const file = files.find(({flags, nameBytes}) => (flags & 0x8f) === 0x81 && matches(nameBytes, pattern))
@@ -268,68 +290,75 @@ export function copyD64(input) {
 }
 
 function writableD64(image) {
+  function writeFile(name, bytes, type) {
+    checkWritableName(name)
+    if (!(bytes instanceof Uint8Array) || bytes.length > 664 * 254)
+      throw Error('Invalid D64 file length')
+    const next = image.slice()
+    let slot = 0, directorySector = 1
+    while (true) {
+      const base = bam + directorySector * 256
+      for (let off = base; off < base + 256; off += 32) {
+        if (next[off + 2] === 0) {
+          if (!slot) slot = off
+        } else {
+          const stored = stripPadding(next.subarray(off + 5, off + 21))
+          if (sameName(stored, name))
+            throw Error('File already exists')
+        }
+      }
+      if (!next[base]) {
+        if (slot) break
+        let extra = 1
+        while (extra < sectorsOnTrack(18) && !free(next, 18, extra)) extra++
+        if (extra >= sectorsOnTrack(18)) throw Error('D64 directory is full')
+        next.set([18, extra], base)
+        allocate(next, 18, extra)
+        slot = bam + extra * 256
+        next.fill(0, slot, slot + 256)
+        next.set([0, 0xff], slot)
+        break
+      }
+      directorySector = next[base + 1]
+    }
+    const blocks = []
+    const needed = Math.max(1, Math.ceil(bytes.length / 254))
+    for (let track = 1; track <= 35 && blocks.length < needed; track++) {
+      if (track === 18) continue
+      for (let sector = 0; sector < sectorsOnTrack(track) && blocks.length < needed; sector++) {
+        if (!free(next, track, sector)) continue
+        allocate(next, track, sector)
+        blocks.push([track, sector])
+      }
+    }
+    if (blocks.length !== needed) throw Error('D64 disk is full')
+    for (let i = 0; i < blocks.length; i++) {
+      const [track, sector] = blocks[i]
+      const base = offsets[track] + sector * 256
+      const part = bytes.subarray(i * 254, (i + 1) * 254)
+      next.fill(0, base, base + 256)
+      next.set(blocks[i + 1] ?? [0, part.length + 1], base)
+      next.set(part, base + 2)
+    }
+    next.fill(0, slot + 2, slot + 32)
+    next.set([type, ...blocks[0]], slot + 2)
+    next.fill(0xa0, slot + 5, slot + 21)
+    next.set(name, slot + 5)
+    next.set([needed & 255, needed >> 8], slot + 30)
+    image = next
+  }
+
   return {
     snapshot() { return image.slice() },
     savePrg(name, program) {
-      if (!(name instanceof Uint8Array) || name.length < 1 || name.length > 16 ||
-          name.some(byte => byte < 0x20 || (byte >= 0x7f && byte <= 0xa0) || ',:*?"$@'.includes(String.fromCharCode(byte))))
-        throw Error('Use a filename of 1–16 characters without wildcards or DOS syntax')
       if (!(program instanceof Uint8Array) || program.length < 3 || program.length > 65537)
         throw Error('Invalid PRG length')
       const address = program[0] | program[1] << 8
       if (address + program.length - 2 > 65536) throw Error('PRG exceeds C64 memory')
-      const next = image.slice()
-      let slot = 0, directorySector = 1
-      while (true) {
-        const base = bam + directorySector * 256
-        for (let off = base; off < base + 256; off += 32) {
-          if (next[off + 2] === 0) {
-            if (!slot) slot = off
-          } else {
-            const stored = stripPadding(next.subarray(off + 5, off + 21))
-            if (stored.length === name.length && stored.every((byte, i) => byte === name[i]))
-              throw Error('File already exists')
-          }
-        }
-        if (!next[base]) {
-          if (slot) break
-          let extra = 1
-          while (extra < sectorsOnTrack(18) && !free(next, 18, extra)) extra++
-          if (extra >= sectorsOnTrack(18)) throw Error('D64 directory is full')
-          next.set([18, extra], base)
-          allocate(next, 18, extra)
-          slot = bam + extra * 256
-          next.fill(0, slot, slot + 256)
-          next.set([0, 0xff], slot)
-          break
-        }
-        directorySector = next[base + 1]
-      }
-      const blocks = []
-      const needed = Math.ceil(program.length / 254)
-      for (let track = 1; track <= 35 && blocks.length < needed; track++) {
-        if (track === 18) continue
-        for (let sector = 0; sector < sectorsOnTrack(track) && blocks.length < needed; sector++) {
-          if (!free(next, track, sector)) continue
-          allocate(next, track, sector)
-          blocks.push([track, sector])
-        }
-      }
-      if (blocks.length !== needed) throw Error('D64 disk is full')
-      for (let i = 0; i < blocks.length; i++) {
-        const [track, sector] = blocks[i]
-        const base = offsets[track] + sector * 256
-        const part = program.subarray(i * 254, (i + 1) * 254)
-        next.fill(0, base, base + 256)
-        next.set(blocks[i + 1] ?? [0, part.length + 1], base)
-        next.set(part, base + 2)
-      }
-      next.fill(0, slot + 2, slot + 32)
-      next.set([0x82, ...blocks[0]], slot + 2)
-      next.fill(0xa0, slot + 5, slot + 21)
-      next.set(name, slot + 5)
-      next.set([needed & 255, needed >> 8], slot + 30)
-      image = next
+      writeFile(name, program, 0x82)
+    },
+    saveSequential(name, bytes) {
+      writeFile(name, bytes, 0x81)
     }
   }
 }

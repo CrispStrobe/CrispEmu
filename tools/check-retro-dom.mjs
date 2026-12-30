@@ -99,7 +99,7 @@ for (const machine of ['cpc6128', 'c64']) {
     inputFile('d64', 'invalid.d64', new Uint8Array(512))
     await $('d64').onchange()
     assert.match($('error').textContent, /D64 image/)
-    assert.equal($('d64-status').value, 'CRISPEMU · 2 PRG files')
+    assert.equal($('d64-status').value, 'CRISPEMU · 2 PRG files · 2 other files')
   }
   await $('boot').onclick()
   assert.equal($('status').value, 'Running')
@@ -176,7 +176,7 @@ for (const machine of ['cpc6128', 'c64']) {
     $('typing').dispatchEvent(new window.Event('submit', {cancelable: true}))
     tick(120)
     assert.equal($('status').value, 'RUN ME · saved to drive 8')
-    assert.match($('d64-status').value, /1 PRG files · writable/)
+    assert.match($('d64-status').value, /1 PRG file · writable/)
     let url
     const clickAnchor = window.HTMLAnchorElement.prototype.click
     window.HTMLAnchorElement.prototype.click = function() { url = this.href }
@@ -193,6 +193,14 @@ for (const machine of ['cpc6128', 'c64']) {
     tick(120)
     assert.equal($('status').value, 'SECOND · saved to drive 8')
     assert.match($('d64-status').value, /2 PRG files · writable/)
+    for (const command of ['open2,8,2,"notes,s,w"', 'print#2,"alpha"', 'close2']) {
+      $('line').value = command
+      $('typing').dispatchEvent(new window.Event('submit', {cancelable: true}))
+      tick(120)
+    }
+    assert.equal($('status').value, 'NOTES · saved to drive 8')
+    assert.match($('d64-status').value, /2 PRG files · 1 other file · writable/)
+
 
   }
   $('stop').click()

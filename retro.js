@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-import {copyD64, createD64, openD64} from './d64.js'
+import {copyD64, createD64, openD64, sequentialOutputName} from './d64.js'
 
 const specs = {
   cpc6128: {id: 1, os: 16384, basic: 16384},
@@ -171,7 +171,7 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
       const start = peek(zp) | peek((zp + 1) & 255) << 8
       const end = core._bw_cpu_reg(handle, 4) | core._bw_cpu_reg(handle, 5) << 8
       if (end <= start) throw Error('SAVE needs a nonempty memory range')
-      if (c64Disk.findPrg(name) !== undefined && !name.includes(42) && !name.includes(63)) {
+      if (c64Disk.hasFile(name)) {
         errorCode = 2
         throw Error('File already exists')
       }
@@ -191,16 +191,25 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
   function finishDriveOpen() {
     const filename = String.fromCharCode(...driveFilename())
     const secondary = peek(0xb9)
-    let bytes, error = 0, detail
+    let bytes, output, error = 0, detail
     if (secondary === 1 || secondary >= 15) {
       error = 7
-      detail = 'Drive 8 supports read-only sequential channels'
+      detail = 'Use a sequential data channel on drive 8'
     } else {
       try {
-        bytes = c64Disk.readSequential(filename)
-        if (!bytes) {
-          error = 4
-          detail = 'Sequential file not found'
+        output = sequentialOutputName(filename)
+        if (output && !writable) {
+          error = 7
+          detail = 'Mounted image is read-only'
+        } else if (output && c64Disk.hasFile(output)) {
+          error = 2
+          detail = 'File already exists'
+        } else if (!output) {
+          bytes = c64Disk.readSequential(filename)
+          if (!bytes) {
+            error = 4
+            detail = 'Sequential file not found'
+          }
         }
       } catch (cause) {
         error = 4
@@ -209,8 +218,12 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
     }
     let result
     try {
-      result = withMedia([bytes?.length ? bytes : undefined],
-        (ptr, size) => core._bw_c64_open_result(handle, ptr, size, error))
+      if (output && !error) {
+        result = withMedia([output], (ptr, size) => core._bw_c64_open_writer(handle, ptr, size))
+      } else {
+        result = withMedia([bytes?.length ? bytes : undefined],
+          (ptr, size) => core._bw_c64_open_result(handle, ptr, size, error))
+      }
     } catch (cause) {
       error = 5
       detail = cause.message
@@ -218,11 +231,31 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
     }
     const logicalFile = peek(0xb8)
     if (!result) {
-      lastOpen = {filename, logicalFile, bytes: bytes.length}
+      lastOpen = output ? {filename, logicalFile, mode: 'write'} : {filename, logicalFile, bytes: bytes.length}
       return
     }
     const reasons = {1: 'Too many open files', 2: 'File or channel already open', 6: 'Invalid logical file'}
     lastOpen = {filename, logicalFile, error: result === error ? detail : reasons[result] ?? 'Could not open file'}
+  }
+
+  function finishDriveClose() {
+    const nameAddress = core._bw_c64_close_name(handle) >>> 0
+    const paddedName = core.HEAPU8.subarray(nameAddress, nameAddress + 17)
+    const name = paddedName.subarray(0, paddedName.indexOf(0))
+    const filename = String.fromCharCode(...name)
+    const sequence = (lastSave?.sequence ?? 0) + 1
+    try {
+      const length = core._bw_c64_close_size(handle)
+      if (length < 0) throw Error('Sequential file exceeded the output buffer')
+      const dataAddress = core._bw_c64_close_data(handle) >>> 0
+      writable.saveSequential(name, core.HEAPU8.subarray(dataAddress, dataAddress + length))
+      c64Disk = openD64(writable.snapshot())
+      lastSave = {filename, sequence, bytes: length, type: 'SEQ'}
+      core._bw_c64_close_result(handle, 0)
+    } catch (error) {
+      lastSave = {filename, sequence, error: error.message, type: 'SEQ'}
+      core._bw_c64_close_result(handle, 5)
+    }
   }
 
   function key(code, pressed) {
@@ -319,6 +352,7 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
         if (c64Disk && core._bw_c64_load_pending(handle)) finishDriveLoad()
         if (c64Disk && core._bw_c64_save_pending(handle)) finishDriveSave()
         if (c64Disk && core._bw_c64_open_pending(handle)) finishDriveOpen()
+        if (c64Disk && core._bw_c64_close_pending(handle)) finishDriveClose()
         const sampleCount = onAudio ? core._bw_audio_count(handle) : 0
         const pointer = sampleCount ? core._bw_audio_ptr(handle) >>> 2 : 0
         const samples = sampleCount ? core.HEAPF32.slice(pointer, pointer + sampleCount) : undefined

@@ -256,7 +256,11 @@ function showCatalog(disk, bytes) {
   if (disk.entries.some(entry => String(entry.number) === selected)) select.value = selected
   catalog = disk
   d64Image = bytes
-  get('d64-status').value = (disk.title || 'D64') + ' · ' + disk.entries.length + ' PRG files' +
+  const prgFiles = disk.entries.length
+  const otherFiles = disk.fileCount - prgFiles
+  get('d64-status').value = (disk.title || 'D64') + ' · ' + prgFiles +
+    (prgFiles === 1 ? ' PRG file' : ' PRG files') +
+    (otherFiles ? ' · ' + otherFiles + (otherFiles === 1 ? ' other file' : ' other files') : '') +
     (writableMounted ? ' · writable' : '')
   updateD64()
 }

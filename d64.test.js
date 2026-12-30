@@ -208,3 +208,22 @@ test('sequential reads return the complete sector chain without a PRG header', (
   image[5 * 256 + 1] = 4
   assert.throws(() => openD64(image).readSequential('TEXT'), /Invalid D64 file chain/)
 })
+
+test('sequential saves store raw records and empty files without changing PRGs', () => {
+  const builder = createD64()
+  const encode = text => new TextEncoder().encode(text)
+  const {program} = d64Fixture()
+  const {data} = d64SequentialFixture()
+  builder.savePrg(encode('PROGRAM'), program)
+  builder.saveSequential(encode('NOTES'), data)
+  builder.saveSequential(encode('EMPTY'), new Uint8Array())
+  const image = builder.snapshot()
+  const disk = openD64(image)
+  assert.deepEqual(disk.readPrg(1), program)
+  assert.deepEqual(disk.readSequential('NOTES,S,R'), data)
+  assert.deepEqual(disk.readSequential('EMPTY'), new Uint8Array())
+  assert.equal(disk.fileCount, 3)
+  assert.deepEqual(copyD64(image).snapshot(), image)
+  assert.throws(() => builder.saveSequential(encode('PROGRAM'), data), /already exists/)
+  assert.deepEqual(builder.snapshot(), image)
+})

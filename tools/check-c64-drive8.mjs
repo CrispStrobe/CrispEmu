@@ -76,7 +76,18 @@ try {
   assert.deepEqual(sequential.drive8Open, {filename: 'TEXT,S,R', logicalFile: 2, bytes: records.length})
   assert.equal(sequential.memory.c000, 65)
   assert.equal(sequential.memory.c001, 76)
-  console.log('Packaged C64: drive 8 load, verify, save, directories, writable copies and sequential input passed')
+  const output = join(scratch, 'sequential-output.d64')
+  const writer = 'open2,8,2,"notes,s,w"\nprint#2,"alpha"\nprint#2,"beta"\n'
+  const outputResult = run(writer + 'close2\n', ['--new-d64', 'WORK', '--save-d64', output])
+  assert.deepEqual(outputResult.drive8Save, {filename: 'NOTES', sequence: 1, bytes: 11, type: 'SEQ'})
+  assert.deepEqual(openD64(new Uint8Array(readFileSync(output))).readSequential('NOTES'), records)
+  const unclosed = join(scratch, 'unclosed.d64')
+  const unfinished = run(writer, ['--new-d64', 'WORK', '--save-d64', unclosed])
+  assert.equal(unfinished.drive8Save, undefined)
+  assert.equal(openD64(new Uint8Array(readFileSync(unclosed))).fileCount, 0)
+  const readOnly = run('open2,8,2,"other,s,w"\n', ['--drive8', output])
+  assert.equal(readOnly.drive8Open.error, 'Mounted image is read-only')
+  console.log('Packaged C64: directory, PRG, sequential input and output, CLOSE commit and write protection passed')
 } finally {
   rmSync(scratch, {recursive: true, force: true})
 }
