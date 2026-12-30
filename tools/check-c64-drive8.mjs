@@ -87,7 +87,18 @@ try {
   assert.equal(openD64(new Uint8Array(readFileSync(unclosed))).fileCount, 0)
   const readOnly = run('open2,8,2,"other,s,w"\n', ['--drive8', output])
   assert.equal(readOnly.drive8Open.error, 'Mounted image is read-only')
-  console.log('Packaged C64: directory, PRG, sequential input and output, CLOSE commit and write protection passed')
+  const appended = join(scratch, 'append.d64')
+  const replaced = join(scratch, 'replace.d64')
+  const edit = (source, target, request, text) => run(
+    `open2,8,2,"${request}"\nprint#2,"${text}"\nclose2\n`,
+    ['--copy-d64', source, '--save-d64', target])
+  assert.equal(edit(output, appended, '0:notes,a', 'gamma').drive8Save.error, undefined)
+  assert.equal(edit(appended, replaced, '@0:notes,s,w', 'delta').drive8Save.error, undefined)
+  const recordText = file => new TextDecoder().decode(openD64(new Uint8Array(readFileSync(file))).readSequential('NOTES'))
+  assert.equal(recordText(output), 'ALPHA\rBETA\r')
+  assert.equal(recordText(appended), 'ALPHA\rBETA\rGAMMA\r')
+  assert.equal(recordText(replaced), 'DELTA\r')
+  console.log('Packaged C64: directory, PRG, sequential input, output, append, replacement and protection passed')
 } finally {
   rmSync(scratch, {recursive: true, force: true})
 }

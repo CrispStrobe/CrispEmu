@@ -115,7 +115,7 @@ check('emu8052/emu8052-console.patch', brick('scripts/patches/emu8052-console.pa
 if args.chips:
     chip_pin = (ENGINES / 'chips/UPSTREAM').read_text().strip()
     chips = supplier(args.chips, chip_pin)
-    for name in ['bw-chips.mjs', 'bw-chips.wasm', 'manifest.json', 'LICENSE', 'NOTICE']:
+    for name in ['bw-chips.mjs', 'bw-chips.wasm', 'manifest.json', 'LICENSE', 'NOTICE', 'LICENSE-MPL-2.0', 'd64.mjs', 'c64-drive8.mjs']:
         check('chips/' + name, chips('dist/web/' + name))
     chip_src = json.loads(chips('dist/web/manifest.json'))['source']['commit']
     check('chips/bw-chips.c', supplier(args.chips, chip_src)('web/bw-chips.c'))
