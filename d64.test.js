@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {createD64, openD64} from './d64.js'
+import {copyD64, createD64, openD64} from './d64.js'
 import {d64Fixture} from './tools/retro-fixtures.mjs'
 
 test('D64 reads standard and extended geometries with or without error maps', () => {
@@ -99,4 +99,67 @@ test('a failed D64 save never changes the disk or the BAM', () => {
   assert.throws(() => disk.savePrg(Uint8Array.of(67), program), /disk is full/)
   assert.deepEqual(disk.snapshot(), before)
   assert.equal(openD64(before).entries.length, 2)
+})
+
+test('a writable D64 copy preserves the input and skips allocated directory sectors', () => {
+  const builder = createD64('CLASS DISK')
+  const encode = name => new TextEncoder().encode(name)
+  const {program, directory} = d64Fixture()
+  for (let i = 1; i <= 8; i++) builder.savePrg(encode('FILE ' + i), program)
+  const source = builder.snapshot()
+  const bam = directory - 256
+  const reserved = directory + 256
+  source[bam + 18 * 4]--
+  source[bam + 18 * 4 + 1] &= ~4
+  source.fill(0x5a, reserved, reserved + 256)
+  const before = source.slice()
+  const copy = copyD64(source)
+  copy.savePrg(encode('NEW'), program)
+  assert.deepEqual(source, before)
+  const edited = copy.snapshot()
+  assert.equal(edited[directory + 1], 3)
+  assert.deepEqual(edited.subarray(reserved, reserved + 256), before.subarray(reserved, reserved + 256))
+  assert.equal(openD64(edited).entries.length, 9)
+  assert.deepEqual(openD64(edited).readPrg(9), program)
+  assert.deepEqual(copyD64(edited).snapshot(), edited)
+})
+
+test('writable copies reject dangling, shared, or free file sectors and unsupported layouts', () => {
+  const builder = createD64()
+  const {program, directory} = d64Fixture()
+  builder.savePrg(Uint8Array.of(65), program)
+  builder.savePrg(Uint8Array.of(66), program)
+  const bam = directory - 256
+  const cases = [
+    [image => image[bam + 4]++, /free-sector count/],
+    [image => { image[bam + 4]++; image[bam + 5] |= 1 }, /marked free/],
+    [image => { image[directory + 35] = 1; image[directory + 36] = 0 }, /overlaps/],
+    [image => { image[0] = 36 }, /Invalid D64 sector/],
+    [image => { image[1] = 0 }, /file chain or block count/],
+    [image => { image[directory + 2] = 0x84 }, /standard directory entries/],
+    [image => { image[directory + 21] = 1 }, /standard directory entries/]
+  ]
+  for (const [corrupt, message] of cases) {
+    const image = builder.snapshot()
+    corrupt(image)
+    assert.throws(() => copyD64(image), message)
+  }
+  assert.throws(() => copyD64(d64Fixture(35, true).image), /without an error map/)
+  assert.throws(() => copyD64(d64Fixture(40).image), /standard 35-track/)
+})
+
+test('writable copies preserve closed sequential, user and locked program files', () => {
+  const builder = createD64()
+  const {program, directory} = d64Fixture()
+  for (const byte of [65, 66, 67]) builder.savePrg(Uint8Array.of(byte), program)
+  const source = builder.snapshot()
+  source[directory + 2] = 0x81
+  source[directory + 34] = 0x83
+  source[directory + 66] = 0xc2
+  const writer = copyD64(source)
+  writer.savePrg(Uint8Array.of(68), program)
+  const exported = writer.snapshot()
+  assert.deepEqual(exported.subarray(0, 3 * 256), source.subarray(0, 3 * 256))
+  assert.deepEqual(exported.subarray(directory, directory + 96), source.subarray(directory, directory + 96))
+  assert.deepEqual(openD64(exported).entries.map(({name}) => name), ['C', 'D'])
 })

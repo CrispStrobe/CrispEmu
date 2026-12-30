@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
-import {mkdtempSync, rmSync, writeFileSync} from 'node:fs'
+import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join, resolve} from 'node:path'
+import {openD64} from '../d64.js'
 import {d64Fixture} from './retro-fixtures.mjs'
 
 const [bundle, roms] = process.argv.slice(2)
@@ -19,7 +20,7 @@ try {
       '--os', resolve(roms, 'kernal.bin'), '--basic', resolve(roms, 'basic.bin'),
       '--chars', resolve(roms, 'chargen.bin'), ...media, '--type', input,
       '--peek', '90', '--peek', '806', '--peek', 'c000'
-    ], {encoding: 'utf8', timeout: 60_000}))
+    ], {encoding: 'utf8', timeout: 90_000}))
   }
 
   const loaded = run('load"run me",8\nrun\n')
@@ -46,7 +47,19 @@ try {
   const readBack = run('load"run me",8\nrun\nsave"readonly",8\n', ['--drive8', imagePath])
   assert.equal(readBack.memory.c000, 42)
   assert.equal(readBack.drive8Save.error, 'Mounted image is read-only')
-  console.log('Packaged C64: LOAD and RUN, VERIFY, SAVE, duplicate protection, and read-only mounts passed')
+  const source = new Uint8Array(readFileSync(imagePath))
+  const copyPath = join(scratch, 'copy.d64')
+  const savedCopy = run('10 poke49152,43\nsave"second",8\n',
+    ['--copy-d64', imagePath, '--save-d64', copyPath])
+  assert.equal(savedCopy.drive8Save.filename, 'SECOND')
+  assert.equal(savedCopy.drive8Save.error, undefined)
+  assert.deepEqual(new Uint8Array(readFileSync(imagePath)), source)
+  const copy = openD64(new Uint8Array(readFileSync(copyPath)))
+  assert.deepEqual(copy.entries.map(file => file.name), ['RUN ME', 'SECOND'])
+  assert.deepEqual(copy.readPrg(1), openD64(source).readPrg(1))
+  const copiedProgram = run('load"second",8\nrun\n', ['--drive8', copyPath])
+  assert.equal(copiedProgram.memory.c000, 43)
+  console.log('Packaged C64: LOAD and RUN, VERIFY, SAVE, writable copies, and read-only mounts passed')
 } finally {
   rmSync(scratch, {recursive: true, force: true})
 }

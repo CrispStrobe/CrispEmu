@@ -6,6 +6,22 @@ const tracksForSize = new Map([
   [197376, 40], [205312, 42], [206114, 42]
 ])
 const sectorsOnTrack = track => track <= 17 ? 21 : track <= 24 ? 19 : track <= 30 ? 18 : 17
+const offsets = [0, 0]
+for (let track = 1; track <= 42; track++)
+  offsets.push(offsets[track] + sectorsOnTrack(track) * 256)
+const bam = offsets[18]
+const standardSize = offsets[36]
+
+function bitmap(track, sector) {
+  return bam + track * 4 + 1 + (sector >> 3)
+}
+function allocate(bytes, track, sector) {
+  bytes[bam + track * 4]--
+  bytes[bitmap(track, sector)] &= ~(1 << (sector & 7))
+}
+function free(bytes, track, sector) {
+  return bytes[bitmap(track, sector)] & (1 << (sector & 7))
+}
 
 function stripPadding(bytes) {
   let end = bytes.length
@@ -24,16 +40,14 @@ export function openD64(input) {
   const tracks = input instanceof Uint8Array && tracksForSize.get(input.length)
   if (!tracks) throw Error('Choose a 35-, 40- or 42-track D64 image')
   const bytes = Uint8Array.from(input)
-  const offsets = [0, 0]
-  for (let track = 1; track <= tracks; track++) offsets.push(offsets[track] + sectorsOnTrack(track))
-  const sectorBytes = offsets[tracks + 1] * 256
+  const sectorBytes = offsets[tracks + 1]
   function sector(track, index) {
     if (track < 1 || track > tracks || index >= sectorsOnTrack(track))
       throw Error('Invalid D64 sector ' + track + '/' + index)
-    const block = offsets[track] + index
-    if (bytes.length > sectorBytes && bytes[sectorBytes + block] !== 1)
+    const address = offsets[track] + index * 256
+    if (bytes.length > sectorBytes && bytes[sectorBytes + address / 256] !== 1)
       throw Error('D64 error map marks sector ' + track + '/' + index + ' unreadable')
-    return bytes.subarray(block * 256, (block + 1) * 256)
+    return bytes.subarray(address, address + 256)
   }
 
   const titleBytes = stripPadding(sector(18, 0).subarray(0x90, 0xa0))
@@ -124,31 +138,15 @@ export function openD64(input) {
   }
 }
 
-// Writable media starts from a standard 35-track disk created by the player.
-// Existing images can contain alternate BAM formats or metadata we do not edit.
 export function createD64(title = 'CRISPEMU') {
   if (typeof title !== 'string' || !/^[ -~]{1,16}$/.test(title))
     throw Error('Use 1–16 printable ASCII characters for the disk title')
-  const offsets = [0, 0]
-  for (let track = 1; track <= 35; track++)
-    offsets.push(offsets[track] + sectorsOnTrack(track) * 256)
-  const bam = offsets[18]
-  let image = new Uint8Array(offsets[36])
+  const image = new Uint8Array(standardSize)
   image.set([18, 1, 0x41, 0], bam)
   image.fill(0xa0, bam + 0x90, bam + 0xab)
   image.set(new TextEncoder().encode(title.toUpperCase()), bam + 0x90)
   image.set([0x30, 0x31, 0xa0, 0x32, 0x41], bam + 0xa2)
   image.set([0, 0xff], bam + 256)
-  function bitmap(track, sector) {
-    return bam + track * 4 + 1 + (sector >> 3)
-  }
-  function allocate(bytes, track, sector) {
-    bytes[bam + track * 4]--
-    bytes[bitmap(track, sector)] &= ~(1 << (sector & 7))
-  }
-  function free(bytes, track, sector) {
-    return bytes[bitmap(track, sector)] & (1 << (sector & 7))
-  }
   for (let track = 1; track <= 35; track++) {
     image[bam + track * 4] = sectorsOnTrack(track)
     for (let sector = 0; sector < sectorsOnTrack(track); sector++)
@@ -156,7 +154,65 @@ export function createD64(title = 'CRISPEMU') {
   }
   allocate(image, 18, 0)
   allocate(image, 18, 1)
+  return writableD64(image)
+}
 
+export function copyD64(input) {
+  if (!(input instanceof Uint8Array) || input.length !== standardSize)
+    throw Error('Writable copies require a standard 35-track D64 without an error map')
+  const image = Uint8Array.from(input)
+  if (image[bam] !== 18 || image[bam + 1] !== 1 || image[bam + 2] !== 0x41)
+    throw Error('Writable copies require a standard 1541 directory and allocation map')
+  for (let track = 1; track <= 35; track++) {
+    let count = 0
+    for (let sector = 0; sector < sectorsOnTrack(track); sector++) {
+      if (free(image, track, sector)) count++
+    }
+    if (image[bam + track * 4] !== count) throw Error('Inconsistent D64 free-sector count on track ' + track)
+  }
+
+  // Check all sectors the directory and its files claim before trusting the BAM.
+  // Leave any extra allocated sectors alone.
+  const used = new Set()
+  function claim(track, sector) {
+    if (track < 1 || track > 35 || sector >= sectorsOnTrack(track))
+      throw Error('Invalid D64 sector ' + track + '/' + sector)
+    const address = offsets[track] + sector * 256
+    if (used.has(address) || free(image, track, sector))
+      throw Error('D64 sector ' + track + '/' + sector + ' overlaps or is marked free')
+    used.add(address)
+    return address
+  }
+  claim(18, 0)
+  let dirTrack = 18, dirSector = 1
+  while (dirTrack) {
+    if (dirTrack !== 18) throw Error('Invalid D64 directory track')
+    const base = claim(dirTrack, dirSector)
+    for (let off = base; off < base + 256; off += 32) {
+      const type = image[off + 2]
+      if (!type) continue
+      const kind = type & 0x3f
+      if (!(type & 0x80) || kind < 1 || kind > 3 ||
+          image.subarray(off + 21, off + 30).some(byte => byte !== 0))
+        throw Error('Writable copies support closed SEQ, PRG and USR files with standard directory entries')
+      let track = image[off + 3], sector = image[off + 4]
+      let count = 0
+      while (track) {
+        const address = claim(track, sector)
+        track = image[address]
+        sector = image[address + 1]
+        count++
+      }
+      if (!count || !sector || count !== (image[off + 30] | image[off + 31] << 8))
+        throw Error('Invalid D64 file chain or block count')
+    }
+    dirTrack = image[base]
+    dirSector = image[base + 1]
+  }
+  return writableD64(image)
+}
+
+function writableD64(image) {
   return {
     snapshot() { return image.slice() },
     savePrg(name, program) {
@@ -182,11 +238,13 @@ export function createD64(title = 'CRISPEMU') {
         }
         if (!next[base]) {
           if (slot) break
-          const extra = directorySector + 1
+          let extra = 1
+          while (extra < sectorsOnTrack(18) && !free(next, 18, extra)) extra++
           if (extra >= sectorsOnTrack(18)) throw Error('D64 directory is full')
           next.set([18, extra], base)
           allocate(next, 18, extra)
           slot = bam + extra * 256
+          next.fill(0, slot, slot + 256)
           next.set([0, 0xff], slot)
           break
         }
@@ -207,9 +265,11 @@ export function createD64(title = 'CRISPEMU') {
         const [track, sector] = blocks[i]
         const base = offsets[track] + sector * 256
         const part = program.subarray(i * 254, (i + 1) * 254)
+        next.fill(0, base, base + 256)
         next.set(blocks[i + 1] ?? [0, part.length + 1], base)
         next.set(part, base + 2)
       }
+      next.fill(0, slot + 2, slot + 32)
       next.set([0x82, ...blocks[0]], slot + 2)
       next.fill(0xa0, slot + 5, slot + 21)
       next.set(name, slot + 5)

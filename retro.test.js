@@ -172,6 +172,7 @@ test('C64 KERNAL LOAD relocates bytes and VERIFY reports matches without changin
   ])
   const guest = await createRetro('c64', {...roms, drive8: image})
   try {
+    assert.throws(() => guest.mountDrive8(image, {writable: true}), /standard directory entries/)
     const transfer = {filename: 'RUN ME', address: 0xc100, bytes: program.length - 2}
     assert.deepEqual(guest.run(1).drive8, transfer)
     assert.deepEqual(guest.run(1).drive8, {...transfer, verified: true})

@@ -20,6 +20,7 @@ function updateD64() {
   get('d64-entries').hidden = !catalog
   get('d64-program').hidden = !hasPrograms
   get('new-d64').disabled = !guest
+  get('copy-d64').disabled = !guest || !d64Image || writableMounted
   get('save-d64').disabled = !writableSnapshot
   get('d64-load').disabled = !hasPrograms || !guest
   get('drive8').disabled = !catalog || !guest
@@ -259,21 +260,26 @@ function showCatalog(disk, bytes) {
     (writableMounted ? ' · writable' : '')
   updateD64()
 }
-get('new-d64').onclick = () => {
+function mountWritable(create, message) {
   if (!guest || machine.value !== 'c64') return
   try {
+    create()
     d64Request++
-    guest.newDrive8()
     writableMounted = drive8Attached = true
     saveSequence = 0
     writableSnapshot = guest.exportDrive8()
     get('d64').value = ''
     showCatalog(openD64(writableSnapshot), writableSnapshot)
-    status.value = 'Blank writable drive 8 mounted'
+    status.value = message
     error.textContent = ''
     screen.focus()
   } catch (cause) { error.textContent = cause.message }
 }
+get('new-d64').onclick = () => mountWritable(() => guest.newDrive8(), 'Blank writable drive 8 mounted')
+get('copy-d64').onclick = () => mountWritable(
+  () => guest.mountDrive8(d64Image, {writable: true}),
+  'Writable drive 8 copy mounted'
+)
 get('save-d64').onclick = () => {
   if (!writableSnapshot) return
   download(writableSnapshot, 'c64-drive-8.d64')

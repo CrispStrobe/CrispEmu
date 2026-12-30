@@ -9,7 +9,7 @@ const {values} = parseArgs({options: {
   machine: {type: 'string'}, os: {type: 'string'}, basic: {type: 'string'},
   chars: {type: 'string'}, amsdos: {type: 'string'}, upper: {type: 'string', multiple: true},
   disk: {type: 'string'}, 'save-disk': {type: 'string'}, prg: {type: 'string'}, type: {type: 'string'},
-  d64: {type: 'string'}, drive8: {type: 'string'}, 'new-d64': {type: 'string'}, 'save-d64': {type: 'string'}, entry: {type: 'string'}, 'list-d64': {type: 'boolean'},
+  d64: {type: 'string'}, drive8: {type: 'string'}, 'new-d64': {type: 'string'}, 'copy-d64': {type: 'string'}, 'save-d64': {type: 'string'}, entry: {type: 'string'}, 'list-d64': {type: 'boolean'},
   'extract-prg': {type: 'string'}, frames: {type: 'string', default: '150'}, peek: {type: 'string', multiple: true},
   help: {type: 'boolean'}
 }})
@@ -39,6 +39,7 @@ CPC: [--amsdos FILE] [--upper SLOT:FILE]... [--disk IMAGE.DSK] [--save-disk COPY
 C64: --chars FILE [--prg PROGRAM.PRG | --d64 IMAGE.D64 --entry NUMBER]  (--os is the KERNAL)
      [--drive8 IMAGE.D64] mounts a read-only disk for LOAD and VERIFY
      [--new-d64 TITLE --save-d64 OUTPUT.D64] creates a writable disk for SAVE
+     [--copy-d64 INPUT.D64 --save-d64 OUTPUT.D64] mounts a writable copy
 List: --d64 IMAGE.D64 --list-d64
 Extract: --d64 IMAGE.D64 --entry NUMBER --extract-prg OUTPUT.PRG
 Both: [--frames 0–600] [--type TEXT] [--peek HEX]...`)
@@ -55,12 +56,11 @@ Both: [--frames 0–600] [--type TEXT] [--peek HEX]...`)
 } else {
   if (values.d64 !== undefined && (values.machine !== 'c64' || values.prg !== undefined))
     throw Error('Use --d64 on a C64 without --prg')
-  if ((values.drive8 !== undefined || values['new-d64'] !== undefined) && values.machine !== 'c64')
+  const writesD64 = values['new-d64'] !== undefined || values['copy-d64'] !== undefined
+  if ((values.drive8 !== undefined || writesD64) && values.machine !== 'c64')
     throw Error('Drive 8 requires a C64')
-  if (values['save-d64'] !== undefined && values['new-d64'] === undefined)
-    throw Error('--save-d64 requires --new-d64')
-  if (values['new-d64'] !== undefined && values['save-d64'] === undefined)
-    throw Error('--new-d64 requires --save-d64 to retain the image')
+  if (writesD64 !== (values['save-d64'] !== undefined))
+    throw Error('Use --save-d64 with either --new-d64 or --copy-d64')
   if (values.entry !== undefined && values.d64 === undefined) throw Error('--entry requires --d64')
   if (values['save-disk'] !== undefined && (values.machine !== 'cpc6128' || !values.disk))
     throw Error('--save-disk requires a CPC and --disk')
@@ -82,7 +82,7 @@ Both: [--frames 0–600] [--type TEXT] [--peek HEX]...`)
     os: await media(values.os, 16384), basic: await media(values.basic, 16384),
     chars: await media(values.chars, 4096), amsdos: await media(values.amsdos, 16384),
     upper, disk: await media(values.disk, CPC_DISK_LIMIT), prg, drive8: await media(values.drive8, D64_LIMIT),
-    newDrive8: values['new-d64']
+    newDrive8: values['new-d64'], copyDrive8: await media(values['copy-d64'], D64_LIMIT)
   })
   try {
     guest.run(count)

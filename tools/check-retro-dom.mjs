@@ -185,6 +185,14 @@ for (const machine of ['cpc6128', 'c64']) {
     const imageBytes = new Uint8Array(await (await fetch(url)).arrayBuffer())
     assert.equal(imageBytes.byteLength, 174848)
     assert.match(String.fromCharCode(...imageBytes.subarray(0x16600, 0x16700)), /RUN ME/)
+    $('drive8').click()
+    $('copy-d64').click()
+    assert.equal($('status').value, 'Writable drive 8 copy mounted')
+    $('line').value = 'save"second",8'
+    $('typing').dispatchEvent(new window.Event('submit', {cancelable: true}))
+    tick(120)
+    assert.equal($('status').value, 'SECOND · saved to drive 8')
+    assert.match($('d64-status').value, /2 PRG files · writable/)
 
   }
   $('stop').click()

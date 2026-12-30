@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-import {createD64, openD64} from './d64.js'
+import {copyD64, createD64, openD64} from './d64.js'
 
 const specs = {
   cpc6128: {id: 1, os: 16384, basic: 16384},
@@ -23,7 +23,7 @@ export function keyCode(machine, key) {
   return key.charCodeAt(0)
 }
 
-export async function createRetro(machine, {os, basic, chars, amsdos, upper = [], disk, prg, drive8, newDrive8} = {}) {
+export async function createRetro(machine, {os, basic, chars, amsdos, upper = [], disk, prg, drive8, newDrive8, copyDrive8} = {}) {
   if (!Object.hasOwn(specs, machine)) throw Error('Choose cpc6128 or c64')
   const spec = specs[machine]
   const cpc = machine === 'cpc6128'
@@ -34,7 +34,10 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
   exact(basic, spec.basic, 'BASIC ROM')
   if (!cpc) exact(chars, spec.chars, 'C64 character ROM')
   if (!Array.isArray(upper) || upper.length > 15) throw Error('Supply up to 15 CPC upper ROMs')
-  if (cpc ? chars || prg || drive8 || newDrive8 !== undefined : amsdos || disk || upper.length) throw Error('Choose media for the selected machine')
+  const drive8Sources = [drive8, newDrive8, copyDrive8].filter(source => source !== undefined).length
+  if (cpc ? chars || prg || drive8Sources : amsdos || disk || upper.length)
+    throw Error('Choose media for the selected machine')
+  if (drive8Sources > 1) throw Error('Choose one drive 8 disk')
   if (amsdos) exact(amsdos, 16384, 'AMSDOS ROM')
   const slots = new Set(amsdos ? [7] : [])
   for (const {slot, bytes} of upper) {
@@ -54,8 +57,8 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
     if ((bytes[0] | bytes[1] << 8) + bytes.length - 2 > 65536) throw Error('PRG exceeds C64 memory')
   }
   if (prg !== undefined) checkProgram(prg)
-  if (drive8 !== undefined && newDrive8 !== undefined) throw Error('Choose an existing or a new drive 8 disk')
-  let writable = newDrive8 === undefined ? undefined : createD64(newDrive8)
+  let writable = copyDrive8 !== undefined ? copyD64(copyDrive8) :
+    newDrive8 !== undefined ? createD64(newDrive8) : undefined
   let c64Disk = writable ? openD64(writable.snapshot()) : drive8 === undefined ? undefined : openD64(drive8)
   let lastLoad, lastSave
 
@@ -188,27 +191,36 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
     else if (pressed) core._bw_key_down(handle, code)
     else core._bw_key_up(handle, code)
   }
+  function setDrive8(catalog, writer) {
+    c64Disk = catalog
+    writable = writer
+    lastLoad = lastSave = undefined
+    core._bw_c64_drive8_load(handle, c64Disk ? 1 : 0)
+  }
+  function requireC64() {
+    requireOpen()
+    if (cpc) throw Error('Drive 8 requires a C64')
+  }
   return {
     close,
     loadProgram,
-    mountDrive8(bytes) {
-      requireOpen()
-      if (cpc) throw Error('Drive 8 requires a C64')
-      c64Disk = bytes === undefined ? undefined : openD64(bytes)
-      writable = lastLoad = lastSave = undefined
-      core._bw_c64_drive8_load(handle, c64Disk ? 1 : 0)
+    mountDrive8(bytes, {writable: writeCopy = false} = {}) {
+      requireC64()
+      if (writeCopy) {
+        const writer = copyD64(bytes)
+        setDrive8(openD64(writer.snapshot()), writer)
+      } else {
+        setDrive8(bytes === undefined ? undefined : openD64(bytes))
+      }
     },
     newDrive8(title) {
-      requireOpen()
-      if (cpc) throw Error('Drive 8 requires a C64')
-      writable = createD64(title)
-      c64Disk = openD64(writable.snapshot())
-      lastLoad = lastSave = undefined
-      core._bw_c64_drive8_load(handle, 1)
+      requireC64()
+      const writer = createD64(title)
+      setDrive8(openD64(writer.snapshot()), writer)
     },
     exportDrive8() {
       requireOpen()
-      if (!writable) throw Error('Create a writable drive 8 disk first')
+      if (!writable) throw Error('Mount a writable drive 8 disk first')
       return writable.snapshot()
     },
     mountDisk(bytes) {
