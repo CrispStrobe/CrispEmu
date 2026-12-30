@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-import {open} from 'node:fs/promises'
+import {open, writeFile} from 'node:fs/promises'
 import {parseArgs} from 'node:util'
 import {createHash} from 'node:crypto'
 import {createRetro, CPC_DISK_LIMIT, PRG_LIMIT} from './retro.js'
@@ -7,7 +7,7 @@ import {createRetro, CPC_DISK_LIMIT, PRG_LIMIT} from './retro.js'
 const {values} = parseArgs({options: {
   machine: {type: 'string'}, os: {type: 'string'}, basic: {type: 'string'},
   chars: {type: 'string'}, amsdos: {type: 'string'}, upper: {type: 'string', multiple: true},
-  disk: {type: 'string'}, prg: {type: 'string'}, type: {type: 'string'},
+  disk: {type: 'string'}, 'save-disk': {type: 'string'}, prg: {type: 'string'}, type: {type: 'string'},
   frames: {type: 'string', default: '150'}, peek: {type: 'string', multiple: true},
   help: {type: 'boolean'}
 }})
@@ -28,10 +28,12 @@ async function media(path, max) {
 }
 if (values.help) {
   console.log(`crispemu retro --machine cpc6128|c64 --os FILE --basic FILE
-CPC: [--amsdos FILE] [--upper SLOT:FILE]... [--disk IMAGE.DSK]
+CPC: [--amsdos FILE] [--upper SLOT:FILE]... [--disk IMAGE.DSK] [--save-disk COPY.DSK]
 C64: --chars FILE [--prg PROGRAM.PRG]  (--os is the KERNAL)
 Both: [--frames 0–600] [--type TEXT] [--peek HEX]...`)
 } else {
+  if (values['save-disk'] !== undefined && (values.machine !== 'cpc6128' || !values.disk))
+    throw Error('--save-disk requires a CPC and --disk')
   const count = Number(values.frames)
   if (!/^\d+$/.test(values.frames) || count > 600) throw Error('Choose 0–600 frames')
   const addresses = values.peek || []
@@ -58,9 +60,11 @@ Both: [--frames 0–600] [--type TEXT] [--peek HEX]...`)
         guest.run(Math.min(remaining, 600))
       }
     }
+    const savedDisk = values['save-disk']
+    if (savedDisk !== undefined) await writeFile(savedDisk, guest.saveDisk(), {flag: 'wx'})
     const {width, height, rgba} = guest.video()
     const bytes = addresses.map(addr => [addr, guest.peek(parseInt(addr, 16))])
-    console.log(JSON.stringify({...guest.run(0), width, height, memory: Object.fromEntries(bytes),
+    console.log(JSON.stringify({...guest.run(0), width, height, memory: Object.fromEntries(bytes), savedDisk,
       videoSha256: createHash('sha256').update(rgba).digest('hex')}))
   } finally { guest.close() }
 }

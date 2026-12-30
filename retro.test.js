@@ -3,20 +3,7 @@ import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {createRetro, keyCode} from './retro.js'
 
-import {diskWithByte} from './tools/retro-fixtures.mjs'
-
-function cpcRoms() {
-  const os = new Uint8Array(16384)
-  // Motor on, READ DATA for C=H=0, R=$C1, N=2 and EOT=$C1.
-  // Read the first result byte from the data register and store it at $8000.
-  const command = [6, 0, 0, 0, 0xc1, 2, 0xc1, 0x4e, 0xff]
-  os.set([
-    0xf3, 0x01, 0x7e, 0xfa, 0x3e, 1, 0xed, 0x79, 0x01, 0x7f, 0xfb,
-    ...command.flatMap(byte => [0x3e, byte, 0xed, 0x79]),
-    0xed, 0x78, 0x32, 0, 0x80, 0x76
-  ])
-  return {os, basic: new Uint8Array(16384)}
-}
+import {diskWithByte, cpcDiskRoms as cpcRoms} from './tools/retro-fixtures.mjs'
 
 function c64Roms() {
   const os = new Uint8Array(8192)
@@ -131,5 +118,38 @@ test('CPC programs the PSG through its PPI and supplies audio blocks', async () 
       samplesWithSignal += samples.filter(sample => Math.abs(sample) > 0.001).length
     }})
     assert.ok(samplesWithSignal > 0)
+  } finally { guest.close() }
+})
+
+test('CPC saves completed FDC writes and fresh machines read both DSK formats', async () => {
+  for (const extended of [false, true]) {
+    const disk = diskWithByte(1, extended)
+    const writer = await createRetro('cpc6128', {...cpcRoms(0x5a), disk})
+    let saved
+    try {
+      writer.run(2)
+      saved = writer.saveDisk()
+      assert.deepEqual(saved.subarray(0, 512), disk.subarray(0, 512))
+      assert.ok(saved.subarray(512).every(byte => byte === 0x5a))
+      assert.ok(disk.subarray(512).every(byte => byte === 1))
+      saved[513] = 0xff
+      assert.equal(writer.saveDisk()[513], 0x5a, 'the export must be an owned copy')
+    } finally { writer.close() }
+
+    const reader = await createRetro('cpc6128', {...cpcRoms(), disk: saved})
+    try {
+      reader.run(2)
+      assert.equal(reader.peek(0x8000), 0x5a)
+    } finally { reader.close() }
+  }
+})
+
+test('CPC export rejects incomplete FDC writes and absent media', async () => {
+  const guest = await createRetro('cpc6128', cpcRoms(0x5a, true))
+  try {
+    assert.throws(() => guest.saveDisk(), /mount a disk/i)
+    guest.mountDisk(diskWithByte(1))
+    guest.run(2)
+    assert.throws(() => guest.saveDisk(), /transfer to finish/i)
   } finally { guest.close() }
 })

@@ -41,7 +41,7 @@ function closeSound() {
   updateSound()
 }
 function updateDrive(name = '') {
-  get('eject').disabled = !guest || !diskMounted
+  get('save-disk').disabled = get('eject').disabled = !guest || !diskMounted
   get('disk-status').value = name
 }
 function stop(message) {
@@ -188,6 +188,20 @@ get('disk').onchange = async () => {
       error.textContent = cause.message
     }
   }
+}
+get('save-disk').onclick = () => {
+  if (!guest || !diskMounted) return
+  try {
+    const disk = guest.saveDisk()
+    const url = URL.createObjectURL(new Blob([disk], {type: 'application/octet-stream'}))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'cpc-drive-a.dsk'
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    status.value = 'Drive A image exported'
+    error.textContent = ''
+  } catch (cause) { error.textContent = cause.message }
 }
 get('eject').onclick = () => {
   if (!guest || !diskMounted || machine.value !== 'cpc6128') return

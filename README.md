@@ -8,7 +8,7 @@ Try **Instruction trace → Run** twice, then select step 2. RAM at $4000 goes b
 
 ## Downloads
 
-[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.14.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.14.0)
+[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.15.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.15.0)
 
 The portable ZIP needs Node for the CLI or a local web server for the GUI. The Mac preview bundles Node. From its extracted directory, run `./crispemu gui` or `./crispemu countdown 8`. It is a terminal launcher with a browser interface and is unsigned. Use the source or portable build if macOS blocks it.
 
@@ -235,23 +235,25 @@ ROMs and a 4 KiB character ROM. Open ROM sets used in testing are available
 in Crispwright’s [CPC ROM directory](https://github.com/CrispStrobe/crispwright/tree/5643134172/overlay/scratch-gui/static/cpc-open)
 and [C64 ROM directory](https://github.com/CrispStrobe/crispwright/tree/5643134172/overlay/scratch-gui/static/c64-open).
 
-CPC can mount, swap and eject a DSK on drive A while running. Use firmware with a suitable disk interface
-to issue disk commands. On C64, mount a PRG and click **Load PRG** after the
+CPC can mount, swap and eject a DSK on drive A while running. Use firmware
+with a suitable disk interface to issue disk commands. On C64, mount a PRG and click **Load PRG** after the
 ready prompt, then use RUN or SYS as appropriate. Click the screen to send
 keys, or send a whole line from the input field. The player runs at PAL
 timing and supports pause, resume and full screen. Select **Enable sound**
 to hear the CPC PSG or C64 SID. Select a joystick under **Screen keys**
 to use the arrow keys and Space, or use the on-screen joystick buttons.
-The CPC offers one port and the C64 offers two. CPC disk writes last for
-the mounted image’s session. The C64 media path supports PRGs.
+The CPC offers one port and the C64 offers two. Use **Save DSK** to
+download the CPC drive’s current image once disk activity has finished. Mount the exported file to keep the guest’s
+changes across sessions. The C64 media path supports PRGs.
 
 ```sh
-node crispemu.js retro --machine cpc6128 --os os.rom --basic basic.rom --amsdos amsdos.rom --disk drive.dsk
+node crispemu.js retro --machine cpc6128 --os os.rom --basic basic.rom --amsdos amsdos.rom --disk drive.dsk --save-disk copy.dsk
 node crispemu.js retro --machine c64 --os kernal.bin --basic basic.bin --chars chargen.bin --type $'poke 49152,42\n' --peek c000
 ```
 
 The CLI reports the PC, frame dimensions, frame digest and requested bytes.
-The API in retro.js exposes bounded PAL frame execution and key input.
+The API in retro.js exposes bounded PAL frame execution, key input and
+CPC disk export with `session.saveDisk()`.
 
 ## Countdown
 

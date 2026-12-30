@@ -6,27 +6,34 @@
     "commit": "7ef8776f637a6424ac615da64de6b968b06de791",
     "license": "Zlib"
   },
-  "build_date": "2026-12-10T18:55:57+00:00",
+  "build_date": "2026-12-30T18:12:30+00:00",
   "emcc_version": "emcc (Emscripten gcc/clang-like replacement + linker emulating GNU ld) 6.0.2-git",
+  "source": {
+    "repo": "https://github.com/CrispStrobe/chips",
+    "branch": "bw-web",
+    "commit": "b7de7dd1def654700231b9df0c309ab9350b8613",
+    "build": "web/build.sh"
+  },
   "files": {
     "bw-chips.mjs": {
-      "sha256": "bdb352994ae76e95f90249db88ee111c0939e6361985e82b1e5541088a5883b3",
-      "size": 13121
+      "sha256": "1f74d12c905eae44ff813aa5b475c6a79bcdc68344a56fa6d34e219c968d4795",
+      "size": 13217
     },
     "bw-chips.wasm": {
-      "sha256": "cdb4a81d764ff15c45d8f16d5daed2793849192ab225249632a2ec02d16457e9",
-      "size": 175521
+      "sha256": "5a88ff9eef20f1603a211137cf1d82882c0e7616a5732dcf2af320410f8e4d7c",
+      "size": 177817
     },
     "LICENSE": {
       "sha256": "0c692ece632a8ec6d2a566c9234fdabda655644e6abc70027da9ff7c35e48634",
       "size": 893
     },
     "NOTICE": {
-      "sha256": "d42667bcfe1a77a2c77434590d3424b2e92105f0782d087490bf38d4ea817290",
-      "size": 5651
+      "sha256": "3a4828c8506b8555b3f13d0c90dd8f245536d2e8a2c4b4fbd21f21d7fced3dd3",
+      "size": 6154
     }
   },
   "local_patches": [
+    "web/bw-chips.c: validate CPC DSK layout before insertion and export mounted sector data",
     "systems/cpc.h: upper ROM slots 0..15 (cpc_set_upper_rom)",
     "systems/cpc.h: PPI port A reads &FF when the PSG bus is inactive",
     "chips/z80.h: Q latch for SCF/CCF X/Y, repeating block-instruction flags (SingleStepTests z80 v1 1604/1604)",
@@ -38,12 +45,8 @@
     "chips/m6502.h: ANE magic constant $EF ($EE after a RDY stall), LXA $EE, overridable (VICE testprogs CPU/ane, CPU/lax); SHA/SHX/SHY/TAS drop the '& (H+1)' when RDY halted the CPU before the second-last cycle (CPU/sha, shs, shxy)",
     "chips/z80.h: NMOS LD A,I / LD A,R P/V=0 when an interrupt is accepted right after (Arnold z80tests/cpu)",
     "chips/mc6845.h: UM6845R status register light pen flag (Arnold crtc/type1ctrl)",
-    "systems/cpc.h: PPI port A floats &FF unless the PSG drives it (read mode, chip selected) (Arnold ppi, psg)"
-  ],
-  "source": {
-    "repo": "https://github.com/CrispStrobe/chips",
-    "branch": "bw-web",
-    "commit": "e20f97763f051aa1118a87d9a4f8d597a650bcd8",
-    "build": "web/build.sh"
-  }
+    "systems/cpc.h: PPI port A floats &FF unless the PSG drives it (read mode, chip selected) (Arnold ppi, psg)",
+    "chips/i8255.h: modes 1 and 2 (strobed / bidirectional) with the port C handshake and status bits; systems/cpc.h: CPC port C input levels (Arnold ppi.bin)",
+    "chips/mc6845.h: UM6845R VSYNC width counter clocked by HSYNC (no end with HSYNC width 0) (Arnold ppi.bin)"
+  ]
 }

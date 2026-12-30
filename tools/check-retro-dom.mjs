@@ -116,6 +116,13 @@ for (const machine of ['cpc6128', 'c64']) {
     await $('disk').onchange()
     assert.match($('error').textContent, /rejected/)
     assert.equal($('disk-status').value, 'new.dsk')
+    let url
+    const clickAnchor = window.HTMLAnchorElement.prototype.click
+    window.HTMLAnchorElement.prototype.click = function() { url = this.href }
+    try { $('save-disk').click() }
+    finally { window.HTMLAnchorElement.prototype.click = clickAnchor }
+    assert.equal($('status').value, 'Drive A image exported')
+    assert.deepEqual(new Uint8Array(await (await fetch(url)).arrayBuffer()), diskWithByte(42))
     $('eject').click()
     assert.equal($('disk-status').value, 'Drive A empty')
   }

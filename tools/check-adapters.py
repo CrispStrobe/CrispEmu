@@ -2,6 +2,7 @@
 """Compare CrispEmu adapter files against local supplier repos and node_modules."""
 import argparse
 import hashlib
+import json
 import posixpath
 import re
 import subprocess
@@ -15,6 +16,7 @@ parser.add_argument('board', type=Path, help='cw-board checkout (origin/master)'
 parser.add_argument('brickwright', type=Path, help='BrickWright checkout (origin/main)')
 parser.add_argument('modules', type=Path, help='gui/node_modules')
 parser.add_argument('--esp32sim', type=Path, help='optional esp32sim checkout for LICENSE (HEAD)')
+parser.add_argument('--chips', type=Path, help='optional CrispStrobe/chips checkout for pinned WASM and source')
 args = parser.parse_args()
 checked = set()
 errors = []
@@ -101,7 +103,6 @@ for dest, source, files in [
     ('pdp11', 'pdp11', ['pdp11.mjs', 'pdp11.wasm', 'Emscripten-AUTHORS.txt', 'Emscripten-LICENSE.txt',
                          'MUSL-COPYRIGHT.txt', 'LICENSE.txt', 'SOURCE-NOTICES.txt',
                          'compiler-rt-LICENSE.txt', 'llvm-libc-LICENSE.txt']),
-    ('chips', 'chips', ['bw-chips.mjs', 'bw-chips.wasm', 'manifest.json', 'LICENSE', 'NOTICE']),
     ('esp32', 'esp32sim', ['esp32sim.wasm', 'provenance.json']),
     ('m68k', 'musashi', ['musashi.mjs', 'musashi.wasm', 'manifest.json', 'NOTICE.txt',
                          'Emscripten-AUTHORS.txt', 'Emscripten-LICENSE.txt', 'MUSL-COPYRIGHT.txt',
@@ -111,6 +112,15 @@ for dest, source, files in [
         check(dest + '/' + name, brick(STATIC + source + '/' + name))
 check('emu8052/LICENSE-CrispWright', brick('LICENSE'))
 check('emu8052/emu8052-console.patch', brick('scripts/patches/emu8052-console.patch'))
+if args.chips:
+    chip_pin = (ENGINES / 'chips/UPSTREAM').read_text().strip()
+    chips = supplier(args.chips, chip_pin)
+    for name in ['bw-chips.mjs', 'bw-chips.wasm', 'manifest.json', 'LICENSE', 'NOTICE']:
+        check('chips/' + name, chips('dist/web/' + name))
+    chip_src = json.loads(chips('dist/web/manifest.json'))['source']['commit']
+    check('chips/bw-chips.c', supplier(args.chips, chip_src)('web/bw-chips.c'))
+else:
+    print('Skipping chips comparison (supply --chips to verify)')
 if args.esp32sim:
     check('esp32/LICENSE', supplier(args.esp32sim, 'HEAD')('LICENSE'))
 else:

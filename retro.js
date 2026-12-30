@@ -3,7 +3,7 @@ const specs = {
   cpc6128: {id: 1, os: 16384, basic: 16384},
   c64: {id: 2, os: 8192, basic: 8192, chars: 4096}
 }
-export const CPC_DISK_LIMIT = 2 * 1024 * 1024
+export const CPC_DISK_LIMIT = 80 * 2 * 12 * 512
 export const PRG_LIMIT = 65537
 export const RETRO_SAMPLE_RATE = 44100
 export const joystickBits = Object.freeze({ArrowUp: 1, ArrowDown: 2, ArrowLeft: 4, ArrowRight: 8, ' ': 16})
@@ -42,7 +42,7 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
   }
   function checkDisk(bytes) {
     if (!(bytes instanceof Uint8Array) || bytes.length <= 256 || bytes.length > CPC_DISK_LIMIT)
-      throw Error('Choose a CPC DSK of 257 bytes to 2 MiB')
+      throw Error('Choose a CPC DSK of 257–' + CPC_DISK_LIMIT + ' bytes')
   }
   if (disk !== undefined) checkDisk(disk)
   if (prg) {
@@ -69,18 +69,12 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
     }
   }
 
-  // Keep the installed ROMs available for a disposable disk validation
-  // instance. The caller may reuse or change its own arrays after boot.
-  const roms = [os, basic, cpc ? amsdos : chars].map(bytes => bytes?.slice())
-  function openMachine() {
-    const handle = withMedia(roms, (...parts) => core._bw_create(spec.id, ...parts, RETRO_SAMPLE_RATE))
-    if (!handle) throw Error(core.UTF8ToString(core._bw_last_error()) || 'Machine ROMs could not be loaded')
-    return handle
-  }
+  const roms = [os, basic, cpc ? amsdos : chars]
+  let handle = withMedia(roms, (...parts) => core._bw_create(spec.id, ...parts, RETRO_SAMPLE_RATE))
+  if (!handle) throw Error(core.UTF8ToString(core._bw_last_error()) || 'Machine ROMs could not be loaded')
   function insert(handle, pointer, size) {
     if (!core._bw_cpc_insert_disc(handle, pointer, size)) throw Error('CPC rejected the disk image')
   }
-  let handle = openMachine()
   const close = () => {
     if (!handle) return
     core._bw_destroy(handle)
@@ -122,15 +116,20 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
       requireOpen()
       if (!cpc) throw Error('Disk mounting requires a CPC')
       checkDisk(bytes)
-      // The core ejects before parsing. Check the image on an independent
-      // drive first so a malformed replacement leaves the live drive alone.
-      const probe = openMachine()
+      withMedia([bytes], (ptr, size) => insert(handle, ptr, size))
+    },
+    saveDisk() {
+      requireOpen()
+      if (!cpc) throw Error('Disk export requires a CPC')
+      const size = core._bw_cpc_copy_disc(handle, 0, 0)
+      if (size < 0) throw Error('Wait for the CPC drive transfer to finish')
+      if (!size) throw Error('Mount a disk in drive A first')
+      const pointer = core._malloc(size)
+      if (!pointer) throw Error('Disk export allocation failed')
       try {
-        withMedia([bytes], (ptr, size) => {
-          insert(probe, ptr, size)
-          insert(handle, ptr, size)
-        })
-      } finally { core._bw_destroy(probe) }
+        if (core._bw_cpc_copy_disc(handle, pointer, size) !== size) throw Error('Disk changed during export')
+        return core.HEAPU8.slice(pointer, pointer + size)
+      } finally { core._free(pointer) }
     },
     ejectDisk() {
       requireOpen()
