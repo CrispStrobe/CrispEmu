@@ -116,6 +116,7 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
   function finishDriveLoad() {
     // SETNAM and SETLFS's documented C64 KERNAL workspace.
     const peek = addr => core._bw_mem_read(handle, addr)
+    const verify = core._bw_cpu_reg(handle, 3) === 1
     const length = peek(0xb7)
     const nameAddress = peek(0xbb) | (peek(0xbc) << 8)
     const name = Uint8Array.from({length}, (_, i) => peek((nameAddress + i) & 65535))
@@ -134,9 +135,10 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
       const program = directory ? c64Disk.directoryPrg(relocated ? requestedAddress : 0x0801) : c64Disk.readPrg(entry)
       const address = relocated ? requestedAddress : program[0] | program[1] << 8
       const payload = program.subarray(2)
-      if (!withMedia([payload], (ptr, size) => core._bw_c64_load_result(handle, ptr, size, address, 0)))
+      const result = withMedia([payload], (ptr, size) => core._bw_c64_load_result(handle, ptr, size, address, 0))
+      if (!result)
         throw Error('Program exceeds C64 memory')
-      lastLoad = {filename, address, bytes: payload.length}
+      lastLoad = {filename, address, bytes: payload.length, ...(verify ? {verified: result === 1} : {})}
     } catch (error) {
       core._bw_c64_load_result(handle, 0, 0, 0, 4)
       lastLoad = {filename, error: error.message}

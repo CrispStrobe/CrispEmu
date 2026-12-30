@@ -154,24 +154,33 @@ test('CPC export rejects incomplete FDC writes and absent media', async () => {
   } finally { guest.close() }
 })
 
-test('C64 KERNAL LOAD resumes the caller with relocated bytes and the end address', async () => {
+test('C64 KERNAL LOAD relocates bytes and VERIFY reports matches without changing RAM', async () => {
   const {image, program} = d64Fixture()
   const roms = c64Roms()
   roms.os.set(new TextEncoder().encode('RUN ME'), 0x100)
   // Initialize SETNAM/SETLFS workspace and the standard ILOAD vector.
-  // JSR LOAD, then copy A/X/Y and flags to RAM before halting.
+  // Call the KERNAL entry with A=0 for LOAD and A=1 for VERIFY.
   const store = (address, value) => [0xa9, value, 0x8d, address & 255, address >> 8]
   const setup = [[0x0330, 0xa5], [0x0331, 0xf4], [0xb7, 6], [0xba, 8],
     [0xbb, 0], [0xbc, 0xe1]].flatMap(([address, value]) => store(address, value))
+  const call = mode => [0xa9, mode, 0xa2, 0, 0xa0, 0xc1, 0x20, 0xd5, 0xff]
   roms.os.set([
-    ...setup, 0xa9, 0, 0xa2, 0, 0xa0, 0xc1, 0x20, 0xd5, 0xff,
-    0x8d, 0, 0xc0, 0x8e, 1, 0xc0, 0x8c, 2, 0xc0, 0x08, 0x68, 0x8d, 3, 0xc0, 0x02
+    ...setup, ...call(0),
+    0x8e, 1, 0xc0, 0x8c, 2, 0xc0, 0x08, 0x68, 0x8d, 3, 0xc0,
+    ...call(1), 0xa5, 0x90, 0x8d, 4, 0xc0,
+    ...store(0xc100, 0x5a), ...call(1), 0xa5, 0x90, 0x8d, 5, 0xc0, 0x02
   ])
   const guest = await createRetro('c64', {...roms, drive8: image})
   try {
-    assert.deepEqual(guest.run(2).drive8, {filename: 'RUN ME', address: 0xc100, bytes: program.length - 2})
+    const transfer = {filename: 'RUN ME', address: 0xc100, bytes: program.length - 2}
+    assert.deepEqual(guest.run(1).drive8, transfer)
+    assert.deepEqual(guest.run(1).drive8, {...transfer, verified: true})
+    assert.deepEqual(guest.run(2).drive8, {...transfer, verified: false})
     assert.equal(guest.peek(0xc003) & 1, 0)
     assert.equal(guest.peek(0xc001) | guest.peek(0xc002) << 8, 0xc100 + program.length - 2)
-    assert.deepEqual(Uint8Array.from(program.subarray(2), (_, i) => guest.peek(0xc100 + i)), program.subarray(2))
+    assert.equal(guest.peek(0xc004), 0x40)
+    assert.equal(guest.peek(0xc005), 0x50)
+    assert.equal(guest.peek(0xc100), 0x5a, 'VERIFY leaves the changed byte intact')
+    assert.deepEqual(Uint8Array.from(program.subarray(3), (_, i) => guest.peek(0xc101 + i)), program.subarray(3))
   } finally { guest.close() }
 })

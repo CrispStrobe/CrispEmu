@@ -37,7 +37,7 @@ if (values.help) {
   console.log(`crispemu retro --machine cpc6128|c64 --os FILE --basic FILE
 CPC: [--amsdos FILE] [--upper SLOT:FILE]... [--disk IMAGE.DSK] [--save-disk COPY.DSK]
 C64: --chars FILE [--prg PROGRAM.PRG | --d64 IMAGE.D64 --entry NUMBER]  (--os is the KERNAL)
-     [--drive8 IMAGE.D64] lets C64 programs use read-only KERNAL LOAD
+     [--drive8 IMAGE.D64] lets C64 programs use read-only KERNAL LOAD and VERIFY
 List: --d64 IMAGE.D64 --list-d64
 Extract: --d64 IMAGE.D64 --entry NUMBER --extract-prg OUTPUT.PRG
 Both: [--frames 0–600] [--type TEXT] [--peek HEX]...`)

@@ -8,7 +8,7 @@ Try **Instruction trace → Run** twice, then select step 2. RAM at $4000 goes b
 
 ## Downloads
 
-[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.17.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.17.0)
+[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.18.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.18.0)
 
 The portable ZIP needs Node for the CLI or a local web server for the GUI. The Mac preview bundles Node. From its extracted directory, run `./crispemu gui` or `./crispemu countdown 8`. It is a terminal launcher with a browser interface and is unsigned. Use the source or portable build if macOS blocks it.
 
@@ -245,9 +245,12 @@ RUN or SYS as appropriate. Under **Browse D64**, select a 35-, 40- or
 or load it after the C64 reaches the ready prompt. To access the disk from
 BASIC, click **Mount as drive 8** and enter `LOAD"filename",8` followed by
 `RUN` for a BASIC program. Use `LOAD"$",8` and `LIST` to see the closed PRGs
-on the disk. Drive 8 is a read-only service for the standard KERNAL LOAD
-entry and vector. Physical IEC, SAVE, OPEN and VERIFY are outside this
-preview. The reader checks error maps for the directory and selected file. See the [VICE D64 format reference](https://vice-emu.sourceforge.io/vice_17.html).
+on the disk. Use `VERIFY"filename",8` to compare a file with RAM without
+replacing the bytes. The CLI reports a completed comparison as
+`drive8.verified`. Drive 8 uses the standard KERNAL LOAD and VERIFY entry
+and vector. Physical IEC, SAVE and OPEN are outside this preview. The
+reader checks error maps for the directory and selected file. See the
+[VICE D64 format reference](https://vice-emu.sourceforge.io/vice_17.html).
 
 Click the screen to send keys, or send a whole line from the input field.
 The player runs at PAL timing and supports pause, resume and full screen.
@@ -437,6 +440,11 @@ dependency of z80-machine.js from the same cw-board revision.
 ## Builds and tests
 
 Run `npm --offline test` from the checkout. On macOS, with the GUI server running, `swift check-webkit.swift http://127.0.0.1:8000/` exercises a windowless WebKit session.
+
+To check a portable bundle with the open C64 ROMs, run
+`node tools/check-c64-drive8.mjs PORTABLE_DIRECTORY C64_ROM_DIRECTORY`
+from the checkout. The probe creates its own disk and checks guest LOAD,
+VERIFY and missing-file handling.
 
 The [build workflow](.github/workflows/release.yml) is manual or triggered by a version tag. It builds a portable ZIP and cross-compiles a small Go launcher. Each desktop archive contains the emulator source and a matching Node runtime. Extract the entire folder and run `./crispemu gui` or `.\\crispemu.exe gui` on Windows. The GUI uses your browser. The desktop packages are unsigned. The JS cores run on Node, and the optional 386 WASM modules ship with their C sources.
 
