@@ -61,7 +61,7 @@ test('D64 supports exact names, wildcards and relocated BASIC directory links', 
   const word = at => listing[at] | listing[at + 1] << 8
   assert.equal(word(0), 0xc000)
   let offset = 2
-  for (const number of [0, 1, 2]) {
+  for (const number of [0, 1, 2, 1, 1, 0]) {
     const next = word(offset) - 0xc000 + 2
     assert.equal(word(offset + 2), number)
     assert.equal(listing[next - 1], 0)
@@ -162,4 +162,37 @@ test('writable copies preserve closed sequential, user and locked program files'
   assert.deepEqual(exported.subarray(0, 3 * 256), source.subarray(0, 3 * 256))
   assert.deepEqual(exported.subarray(directory, directory + 96), source.subarray(directory, directory + 96))
   assert.deepEqual(openD64(exported).entries.map(({name}) => name), ['C', 'D'])
+})
+
+test('BASIC directories filter file names and types and retain the disk header', () => {
+  const {image} = d64Fixture()
+  const disk = openD64(image)
+  const listing = (filter) => new TextDecoder().decode(disk.directoryPrg(0x0801, filter))
+  assert.match(listing('$0'), /"OPEN" +\*PRG/)
+  assert.match(listing('$0'), /"TWO BLOCKS" +PRG</)
+  assert.match(listing('$0'), /"TEXT" +SEQ/)
+  const byType = listing('$0:* = S')
+  assert.match(byType, /"CRISPEMU +"/)
+  assert.match(byType, /"TEXT" +SEQ/)
+  assert.doesNotMatch(byType, /"RUN ME"|\*PRG/)
+  assert.match(listing('$:T?O*'), /"TWO BLOCKS"/)
+  assert.doesNotMatch(listing('$:T?O*'), /"TEXT"/)
+  assert.doesNotMatch(listing('$0:NO MATCH'), /"RUN ME"|"TWO BLOCKS"|"TEXT"/)
+  assert.throws(() => listing('$1:*'), /D64 directory/)
+  assert.throws(() => listing('$0:*=X'), /D64 directory/)
+})
+
+test('BASIC directories report standard BAM free space independently of the filter', () => {
+  const disk = createD64('CLASS DISK')
+  const {program, directory} = d64Fixture()
+  disk.savePrg(Uint8Array.of(65), program)
+  const image = disk.snapshot()
+  const listing = openD64(image).directoryPrg(0x0801, '$0:Z*')
+  const second = (listing[2] | listing[3] << 8) - 0x0801 + 2
+  assert.equal(listing[second + 2] | listing[second + 3] << 8, 663)
+  const text = new TextDecoder().decode(listing)
+  assert.match(text, /"CLASS DISK +" 01 2A/)
+  assert.match(text, /BLOCKS FREE\./)
+  image[directory - 256 + 4]++
+  assert.doesNotMatch(new TextDecoder().decode(openD64(image).directoryPrg(0x0801)), /BLOCKS FREE/)
 })

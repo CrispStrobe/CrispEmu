@@ -136,11 +136,13 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
         lastLoad = {filename, error: 'Missing filename'}
         return
       }
-      const directory = filename === '$'
+      const directory = filename.startsWith('$')
       const entry = directory ? undefined : c64Disk.findPrg(name)
       if (!directory && entry === undefined) throw Error('File not found')
       const relocated = peek(0xb9) === 0
-      const program = directory ? c64Disk.directoryPrg(relocated ? requestedAddress : 0x0801) : c64Disk.readPrg(entry)
+      const program = directory
+        ? c64Disk.directoryPrg(relocated ? requestedAddress : 0x0801, filename)
+        : c64Disk.readPrg(entry)
       const address = relocated ? requestedAddress : program[0] | program[1] << 8
       const payload = program.subarray(2)
       const result = withMedia([payload], (ptr, size) => core._bw_c64_load_result(handle, ptr, size, address, 0))

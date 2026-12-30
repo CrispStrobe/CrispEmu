@@ -36,6 +36,32 @@ function diskName(bytes) {
   ).join('')
 }
 
+const directoryTypes = ['DEL', 'SEQ', 'PRG', 'USR', 'REL']
+
+function matches(name, pattern) {
+  for (let i = 0; i < pattern.length; i++) {
+    const key = pattern[i]
+    if (key === 42) return true
+    if (i >= name.length || (key !== 63 && key !== name[i])) return false
+  }
+  return pattern.length === name.length
+}
+
+function countFree(bytes, track) {
+  let count = 0
+  for (let sector = 0; sector < sectorsOnTrack(track); sector++) {
+    if (free(bytes, track, sector)) count++
+  }
+  return count
+}
+
+function directoryText(bytes) {
+  // Preserve printable PETSCII glyphs without injecting control codes or quotes.
+  return Array.from(bytes, value =>
+    value === 0xa0 || value === 0 ? 32 :
+      value === 34 || value < 32 || (value >= 0x7f && value < 0xa0) ? 63 : value)
+}
+
 export function openD64(input) {
   const tracks = input instanceof Uint8Array && tracksForSize.get(input.length)
   if (!tracks) throw Error('Choose a 35-, 40- or 42-track D64 image')
@@ -50,58 +76,77 @@ export function openD64(input) {
     return bytes.subarray(address, address + 256)
   }
 
-  const titleBytes = stripPadding(sector(18, 0).subarray(0x90, 0xa0))
-  const title = diskName(titleBytes)
+  const header = sector(18, 0)
+  const title = diskName(header.subarray(0x90, 0xa0))
   const directory = new Set([0])
-  const programs = []
+  const files = [], programs = []
   let track = 18, index = 1
   while (track) {
     if (track !== 18 || directory.has(index)) throw Error('Invalid D64 directory chain')
     const data = sector(track, index)
     directory.add(index)
     for (let offset = 0; offset < 256; offset += 32) {
-      // Only closed PRGs are complete programs available to the loader.
-      if ((data[offset + 2] & 0x8f) !== 0x82) continue
-      programs.push({
-        number: programs.length + 1,
-        name: diskName(data.subarray(offset + 5, offset + 21)),
+      const flags = data[offset + 2]
+      if (!flags) continue
+      const file = {
+        flags,
+        type: directoryTypes[flags & 7] ?? '???',
         nameBytes: stripPadding(data.subarray(offset + 5, offset + 21)),
         blocks: data[offset + 30] | data[offset + 31] << 8,
         track: data[offset + 3],
         index: data[offset + 4]
-      })
+      }
+      files.push(file)
+      if ((flags & 0x8f) === 0x82) programs.push(file)
     }
     track = data[0]
     index = data[1]
   }
 
+  let blocksFree
+  if (tracks === 35 && header[2] === 0x41 && [...directory].every(index => !free(bytes, 18, index))) {
+    let count = 0
+    for (let track = 1; track <= 35; track++) {
+      const blocks = countFree(bytes, track)
+      if (header[track * 4] !== blocks) { count = undefined; break }
+      if (track !== 18) count += blocks
+    }
+    blocksFree = count
+  }
+
   return {
     title,
     tracks,
-    entries: programs.map(({number, name, blocks}) => ({number, name, blocks})),
+    entries: programs.map(({nameBytes, blocks}, i) => ({number: i + 1, name: diskName(nameBytes), blocks})),
     findPrg(pattern) {
       if (!(pattern instanceof Uint8Array) || !pattern.length) return undefined
-      return programs.find(({nameBytes}) => {
-        for (let i = 0; i < pattern.length; i++) {
-          const key = pattern[i]
-          if (key === 42) return true
-          if (i >= nameBytes.length || (key !== 63 && key !== nameBytes[i])) return false
-        }
-        return pattern.length === nameBytes.length
-      })?.number
+      const index = programs.findIndex(({nameBytes}) => matches(nameBytes, pattern))
+      return index < 0 ? undefined : index + 1
     },
-    directoryPrg(address) {
+    directoryPrg(address, request = '$') {
       if (!Number.isInteger(address) || address < 0 || address >= 65536) throw Error('Invalid directory load address')
+      const filter = /^\$(?:0)?(?::([^=]*?)(?: *= *([DSPUR]) *)?)?$/.exec(request)
+      if (!filter) throw Error('Use $, $0 or $0:pattern[=type] for a D64 directory')
+      const pattern = Uint8Array.from(filter[1] || '*', char => char.charCodeAt(0))
+      const wantedType = filter[2]
       const program = [address & 255, address >> 8]
       const text = new TextEncoder()
-      function line(number, label) {
-        const data = text.encode(label)
+      function line(number, data) {
         const next = address + program.length - 2 + data.length + 5
         if (next + 2 > 65536) throw Error('Directory exceeds C64 memory')
         program.push(next & 255, next >> 8, number & 255, number >> 8, ...data, 0)
       }
-      line(0, '"' + title.replaceAll('"', '?') + '"')
-      for (const {name, blocks} of programs) line(blocks, ' "' + name.replaceAll('"', '?') + '" PRG')
+      line(0, [34, ...directoryText(header.subarray(0x90, 0xa0)), 34, 32,
+        ...directoryText(header.subarray(0xa2, 0xa7))])
+      for (const {flags, type, nameBytes, blocks} of files) {
+        if ((wantedType && type[0] !== wantedType) || !matches(nameBytes, pattern)) continue
+        const quotedName = [34, ...directoryText(nameBytes), 34]
+        const padding = ' '.repeat(16 - nameBytes.length)
+        const marker = flags & 0x80 ? ' ' : '*'
+        const lock = flags & 0x40 ? '<' : ' '
+        line(blocks, [32, ...quotedName, ...text.encode(padding + marker + type + lock)])
+      }
+      if (blocksFree !== undefined) line(blocksFree, text.encode('BLOCKS FREE.'))
       program.push(0, 0)
       return Uint8Array.from(program)
     },
@@ -164,11 +209,7 @@ export function copyD64(input) {
   if (image[bam] !== 18 || image[bam + 1] !== 1 || image[bam + 2] !== 0x41)
     throw Error('Writable copies require a standard 1541 directory and allocation map')
   for (let track = 1; track <= 35; track++) {
-    let count = 0
-    for (let sector = 0; sector < sectorsOnTrack(track); sector++) {
-      if (free(image, track, sector)) count++
-    }
-    if (image[bam + track * 4] !== count) throw Error('Inconsistent D64 free-sector count on track ' + track)
+    if (image[bam + track * 4] !== countFree(image, track)) throw Error('Inconsistent D64 free-sector count on track ' + track)
   }
 
   // Check all sectors the directory and its files claim before trusting the BAM.

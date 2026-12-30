@@ -8,7 +8,7 @@ Try **Instruction trace → Run** twice, then select step 2. RAM at $4000 goes b
 
 ## Downloads
 
-[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.20.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.20.0)
+[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.21.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.21.0)
 
 The portable ZIP needs Node for the CLI or a local web server for the GUI. The Mac preview bundles Node. From its extracted directory, run `./crispemu gui` or `./crispemu countdown 8`. It is a terminal launcher with a browser interface and is unsigned. Use the source or portable build if macOS blocks it.
 
@@ -244,8 +244,11 @@ RUN or SYS as appropriate. Under **Browse D64**, select a 35-, 40- or
 42-track disk image and choose a closed PRG from its directory. Extract it
 or load it after the C64 reaches the ready prompt. To access the disk from
 BASIC, click **Mount as drive 8** and enter `LOAD"filename",8` followed by
-`RUN` for a BASIC program. Use `LOAD"$",8` and `LIST` to see the closed PRGs
-on the disk. Use `VERIFY"filename",8` to compare a file with RAM without
+`RUN` for a BASIC program. Use `LOAD"$",8` and `LIST` to see the disk
+catalog, including sequential and other file types. Use `LOAD"$0:T*",8`
+to select names beginning with T, or `LOAD"$0:*=S",8` for sequential files.
+A consistent standard 35-track map supplies the free-block count.
+Use `VERIFY"filename",8` to compare a file with RAM without
 replacing the bytes. The CLI reports a completed comparison as
 `drive8.verified`. Drive 8 uses the standard KERNAL LOAD and VERIFY entry
 and vector. D64 images mount read-only by default. Choose **Create blank

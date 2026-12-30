@@ -59,7 +59,12 @@ try {
   assert.deepEqual(copy.readPrg(1), openD64(source).readPrg(1))
   const copiedProgram = run('load"second",8\nrun\n', ['--drive8', copyPath])
   assert.equal(copiedProgram.memory.c000, 43)
-  console.log('Packaged C64: LOAD and RUN, VERIFY, SAVE, writable copies, and read-only mounts passed')
+  const directory = run('load"$0:s*=p",8\nlist\n', ['--drive8', copyPath])
+  assert.deepEqual(directory.drive8, {
+    filename: '$0:S*=P', address: 0x0801,
+    bytes: copy.directoryPrg(0x0801, '$0:S*=P').length - 2
+  })
+  console.log('Packaged C64: LOAD and RUN, VERIFY, SAVE, filtered directories, writable copies, and read-only mounts passed')
 } finally {
   rmSync(scratch, {recursive: true, force: true})
 }
