@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {openD64} from './d64.js'
+import {createD64, openD64} from './d64.js'
 import {d64Fixture} from './tools/retro-fixtures.mjs'
 
 test('D64 reads standard and extended geometries with or without error maps', () => {
@@ -69,4 +69,34 @@ test('D64 supports exact names, wildcards and relocated BASIC directory links', 
   }
   assert.equal(word(offset), 0)
   assert.throws(() => disk.directoryPrg(0xfffe), /exceeds/)
+})
+
+test('new D64 saves multi-sector PRGs, extends the directory and preserves older files', () => {
+  const disk = createD64('Class disk')
+  const encode = name => new TextEncoder().encode(name)
+  const {image} = d64Fixture()
+  const program = openD64(image).readPrg(2)
+  for (let i = 1; i <= 9; i++) disk.savePrg(encode('FILE ' + i), program)
+  const snapshot = disk.snapshot()
+  const reopened = openD64(snapshot)
+  assert.equal(reopened.title, 'CLASS DISK')
+  assert.equal(reopened.entries.length, 9)
+  assert.equal(reopened.entries[8].blocks, 2)
+  for (let i = 1; i <= 9; i++) assert.deepEqual(reopened.readPrg(i), program)
+  assert.throws(() => disk.savePrg(encode('FILE 1'), program), /already exists/)
+  assert.throws(() => disk.savePrg(encode('@FILE'), program), /DOS syntax/)
+  assert.deepEqual(disk.snapshot(), snapshot)
+  snapshot.fill(0)
+  assert.equal(openD64(disk.snapshot()).entries.length, 9)
+})
+
+test('a failed D64 save never changes the disk or the BAM', () => {
+  const disk = createD64()
+  const program = new Uint8Array(65537).fill(42, 2)
+  disk.savePrg(Uint8Array.of(65), program)
+  disk.savePrg(Uint8Array.of(66), program)
+  const before = disk.snapshot()
+  assert.throws(() => disk.savePrg(Uint8Array.of(67), program), /disk is full/)
+  assert.deepEqual(disk.snapshot(), before)
+  assert.equal(openD64(before).entries.length, 2)
 })

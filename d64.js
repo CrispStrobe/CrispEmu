@@ -123,3 +123,98 @@ export function openD64(input) {
     }
   }
 }
+
+// Writable media starts from a standard 35-track disk created by the player.
+// Existing images can contain alternate BAM formats or metadata we do not edit.
+export function createD64(title = 'CRISPEMU') {
+  if (typeof title !== 'string' || !/^[ -~]{1,16}$/.test(title))
+    throw Error('Use 1–16 printable ASCII characters for the disk title')
+  const offsets = [0, 0]
+  for (let track = 1; track <= 35; track++)
+    offsets.push(offsets[track] + sectorsOnTrack(track) * 256)
+  const bam = offsets[18]
+  let image = new Uint8Array(offsets[36])
+  image.set([18, 1, 0x41, 0], bam)
+  image.fill(0xa0, bam + 0x90, bam + 0xab)
+  image.set(new TextEncoder().encode(title.toUpperCase()), bam + 0x90)
+  image.set([0x30, 0x31, 0xa0, 0x32, 0x41], bam + 0xa2)
+  image.set([0, 0xff], bam + 256)
+  function bitmap(track, sector) {
+    return bam + track * 4 + 1 + (sector >> 3)
+  }
+  function allocate(bytes, track, sector) {
+    bytes[bam + track * 4]--
+    bytes[bitmap(track, sector)] &= ~(1 << (sector & 7))
+  }
+  function free(bytes, track, sector) {
+    return bytes[bitmap(track, sector)] & (1 << (sector & 7))
+  }
+  for (let track = 1; track <= 35; track++) {
+    image[bam + track * 4] = sectorsOnTrack(track)
+    for (let sector = 0; sector < sectorsOnTrack(track); sector++)
+      image[bitmap(track, sector)] |= 1 << (sector & 7)
+  }
+  allocate(image, 18, 0)
+  allocate(image, 18, 1)
+
+  return {
+    snapshot() { return image.slice() },
+    savePrg(name, program) {
+      if (!(name instanceof Uint8Array) || name.length < 1 || name.length > 16 ||
+          name.some(byte => byte < 0x20 || (byte >= 0x7f && byte <= 0xa0) || ',:*?"$@'.includes(String.fromCharCode(byte))))
+        throw Error('Use a filename of 1–16 characters without wildcards or DOS syntax')
+      if (!(program instanceof Uint8Array) || program.length < 3 || program.length > 65537)
+        throw Error('Invalid PRG length')
+      const address = program[0] | program[1] << 8
+      if (address + program.length - 2 > 65536) throw Error('PRG exceeds C64 memory')
+      const next = image.slice()
+      let slot = 0, directorySector = 1
+      while (true) {
+        const base = bam + directorySector * 256
+        for (let off = base; off < base + 256; off += 32) {
+          if (next[off + 2] === 0) {
+            if (!slot) slot = off
+          } else {
+            const stored = stripPadding(next.subarray(off + 5, off + 21))
+            if (stored.length === name.length && stored.every((byte, i) => byte === name[i]))
+              throw Error('File already exists')
+          }
+        }
+        if (!next[base]) {
+          if (slot) break
+          const extra = directorySector + 1
+          if (extra >= sectorsOnTrack(18)) throw Error('D64 directory is full')
+          next.set([18, extra], base)
+          allocate(next, 18, extra)
+          slot = bam + extra * 256
+          next.set([0, 0xff], slot)
+          break
+        }
+        directorySector = next[base + 1]
+      }
+      const blocks = []
+      const needed = Math.ceil(program.length / 254)
+      for (let track = 1; track <= 35 && blocks.length < needed; track++) {
+        if (track === 18) continue
+        for (let sector = 0; sector < sectorsOnTrack(track) && blocks.length < needed; sector++) {
+          if (!free(next, track, sector)) continue
+          allocate(next, track, sector)
+          blocks.push([track, sector])
+        }
+      }
+      if (blocks.length !== needed) throw Error('D64 disk is full')
+      for (let i = 0; i < blocks.length; i++) {
+        const [track, sector] = blocks[i]
+        const base = offsets[track] + sector * 256
+        const part = program.subarray(i * 254, (i + 1) * 254)
+        next.set(blocks[i + 1] ?? [0, part.length + 1], base)
+        next.set(part, base + 2)
+      }
+      next.set([0x82, ...blocks[0]], slot + 2)
+      next.fill(0xa0, slot + 5, slot + 21)
+      next.set(name, slot + 5)
+      next.set([needed & 255, needed >> 8], slot + 30)
+      image = next
+    }
+  }
+}

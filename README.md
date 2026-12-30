@@ -8,7 +8,7 @@ Try **Instruction trace → Run** twice, then select step 2. RAM at $4000 goes b
 
 ## Downloads
 
-[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.18.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.18.0)
+[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.19.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.19.0)
 
 The portable ZIP needs Node for the CLI or a local web server for the GUI. The Mac preview bundles Node. From its extracted directory, run `./crispemu gui` or `./crispemu countdown 8`. It is a terminal launcher with a browser interface and is unsigned. Use the source or portable build if macOS blocks it.
 
@@ -248,8 +248,11 @@ BASIC, click **Mount as drive 8** and enter `LOAD"filename",8` followed by
 on the disk. Use `VERIFY"filename",8` to compare a file with RAM without
 replacing the bytes. The CLI reports a completed comparison as
 `drive8.verified`. Drive 8 uses the standard KERNAL LOAD and VERIFY entry
-and vector. Physical IEC, SAVE and OPEN are outside this preview. The
-reader checks error maps for the directory and selected file. See the
+and vector. Imported images are read-only. Choose **Create blank D64** to
+mount a writable 35-track disk. Enter `SAVE"filename",8` from BASIC and
+use **Download D64** to keep the image. Existing filenames are protected
+from replacement. Physical IEC, OPEN and DOS commands are outside this
+preview. The reader checks error maps for the directory and selected file. See the
 [VICE D64 format reference](https://vice-emu.sourceforge.io/vice_17.html).
 
 Click the screen to send keys, or send a whole line from the input field.
@@ -264,6 +267,7 @@ node crispemu.js retro --d64 programs.d64 --list-d64
 node crispemu.js retro --d64 programs.d64 --entry 1 --extract-prg example.prg
 node crispemu.js retro --machine c64 --os kernal.bin --basic basic.bin --chars chargen.bin --d64 programs.d64 --entry 1 --type $'run\n'
 node crispemu.js retro --machine c64 --os kernal.bin --basic basic.bin --chars chargen.bin --drive8 programs.d64 --type $'load"$",8\nlist\n'
+node crispemu.js retro --machine c64 --os kernal.bin --basic basic.bin --chars chargen.bin --new-d64 WORK --save-d64 work.d64 --type $'10 PRINT 42\nSAVE"START",8\n'
 ```
 
 The CLI reports the PC, frame dimensions, frame digest and requested bytes.

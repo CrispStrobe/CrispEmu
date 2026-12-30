@@ -39,9 +39,11 @@ canvas:fullscreen{width:100%;height:100%;background:#000}
 </div>
 <section id="d64-controls" hidden aria-label="C64 disk files">
 <div class="row"><label>Browse D64 <input type="file" id="d64" accept=".d64"></label>
+<button id="new-d64" disabled>Create blank D64</button>
+<button id="save-d64" disabled>Download D64</button>
 <output id="d64-status"></output></div>
 <div class="row" id="d64-entries" hidden>
-<label>Program <select id="d64-entry"></select></label>
+<label id="d64-program">Program <select id="d64-entry"></select></label>
 <button id="drive8" disabled aria-pressed="false">Mount as drive 8</button>
 <button id="d64-load" disabled>Load program</button>
 <button id="d64-export" disabled>Extract PRG</button>

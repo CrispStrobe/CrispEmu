@@ -13,11 +13,11 @@ const disk = join(scratch, 'programs.d64')
 const {image, program} = d64Fixture()
 try {
   writeFileSync(disk, image)
-  function run(input) {
+  function run(input, media = ['--drive8', disk]) {
     return JSON.parse(execFileSync(process.execPath, [
       resolve(bundle, 'crispemu.js'), 'retro', '--machine', 'c64',
       '--os', resolve(roms, 'kernal.bin'), '--basic', resolve(roms, 'basic.bin'),
-      '--chars', resolve(roms, 'chargen.bin'), '--drive8', disk, '--type', input,
+      '--chars', resolve(roms, 'chargen.bin'), ...media, '--type', input,
       '--peek', '90', '--peek', '806', '--peek', 'c000'
     ], {encoding: 'utf8', timeout: 60_000}))
   }
@@ -39,7 +39,14 @@ try {
 
   const missing = run('verify"missing",8\n')
   assert.deepEqual(missing.drive8, {filename: 'MISSING', error: 'File not found'})
-  console.log('Packaged C64: LOAD and RUN, VERIFY match, mismatch without RAM write, missing file passed')
+  const imagePath = join(scratch, 'new.d64')
+  const saved = run('10 poke49152,42\nsave"run me",8\nsave"run me",8\n',
+    ['--new-d64', 'WORK', '--save-d64', imagePath])
+  assert.deepEqual(saved.drive8Save, {filename: 'RUN ME', sequence: 2, error: 'File already exists'})
+  const readBack = run('load"run me",8\nrun\nsave"readonly",8\n', ['--drive8', imagePath])
+  assert.equal(readBack.memory.c000, 42)
+  assert.equal(readBack.drive8Save.error, 'Mounted image is read-only')
+  console.log('Packaged C64: LOAD and RUN, VERIFY, SAVE, duplicate protection, and read-only mounts passed')
 } finally {
   rmSync(scratch, {recursive: true, force: true})
 }

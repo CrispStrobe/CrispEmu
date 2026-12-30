@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-import {openD64} from './d64.js'
+import {createD64, openD64} from './d64.js'
 
 const specs = {
   cpc6128: {id: 1, os: 16384, basic: 16384},
@@ -23,7 +23,7 @@ export function keyCode(machine, key) {
   return key.charCodeAt(0)
 }
 
-export async function createRetro(machine, {os, basic, chars, amsdos, upper = [], disk, prg, drive8} = {}) {
+export async function createRetro(machine, {os, basic, chars, amsdos, upper = [], disk, prg, drive8, newDrive8} = {}) {
   if (!Object.hasOwn(specs, machine)) throw Error('Choose cpc6128 or c64')
   const spec = specs[machine]
   const cpc = machine === 'cpc6128'
@@ -34,7 +34,7 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
   exact(basic, spec.basic, 'BASIC ROM')
   if (!cpc) exact(chars, spec.chars, 'C64 character ROM')
   if (!Array.isArray(upper) || upper.length > 15) throw Error('Supply up to 15 CPC upper ROMs')
-  if (cpc ? chars || prg || drive8 : amsdos || disk || upper.length) throw Error('Choose media for the selected machine')
+  if (cpc ? chars || prg || drive8 || newDrive8 !== undefined : amsdos || disk || upper.length) throw Error('Choose media for the selected machine')
   if (amsdos) exact(amsdos, 16384, 'AMSDOS ROM')
   const slots = new Set(amsdos ? [7] : [])
   for (const {slot, bytes} of upper) {
@@ -54,8 +54,10 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
     if ((bytes[0] | bytes[1] << 8) + bytes.length - 2 > 65536) throw Error('PRG exceeds C64 memory')
   }
   if (prg !== undefined) checkProgram(prg)
-  let c64Disk = drive8 === undefined ? undefined : openD64(drive8)
-  let lastLoad
+  if (drive8 !== undefined && newDrive8 !== undefined) throw Error('Choose an existing or a new drive 8 disk')
+  let writable = newDrive8 === undefined ? undefined : createD64(newDrive8)
+  let c64Disk = writable ? openD64(writable.snapshot()) : drive8 === undefined ? undefined : openD64(drive8)
+  let lastLoad, lastSave
 
   const {default: create} = await import('./engines/chips/bw-chips.mjs')
   const core = await create()
@@ -113,17 +115,20 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
       throw Error('C64 rejected the PRG')
     if (bytes === undefined) unloadedPrg = undefined
   }
-  function finishDriveLoad() {
-    // SETNAM and SETLFS's documented C64 KERNAL workspace.
-    const peek = addr => core._bw_mem_read(handle, addr)
-    const verify = core._bw_cpu_reg(handle, 3) === 1
+  const peek = addr => core._bw_mem_read(handle, addr)
+  function driveFilename() {
+    // SETNAM's documented C64 KERNAL workspace.
     const length = peek(0xb7)
     const nameAddress = peek(0xbb) | (peek(0xbc) << 8)
-    const name = Uint8Array.from({length}, (_, i) => peek((nameAddress + i) & 65535))
+    return Uint8Array.from({length}, (_, i) => peek((nameAddress + i) & 65535))
+  }
+  function finishDriveLoad() {
+    const verify = core._bw_cpu_reg(handle, 3) === 1
+    const name = driveFilename()
     const filename = String.fromCharCode(...name)
     const requestedAddress = core._bw_cpu_reg(handle, 4) | core._bw_cpu_reg(handle, 5) << 8
     try {
-      if (!length) {
+      if (!name.length) {
         core._bw_c64_load_result(handle, 0, 0, 0, 8)
         lastLoad = {filename, error: 'Missing filename'}
         return
@@ -145,6 +150,39 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
     }
   }
 
+  function finishDriveSave() {
+    const name = driveFilename()
+    const filename = String.fromCharCode(...name)
+    const sequence = (lastSave?.sequence ?? 0) + 1
+    let errorCode = 5
+    try {
+      if (!name.length) {
+        errorCode = 8
+        throw Error('Missing filename')
+      }
+      if (!writable) throw Error('Mounted image is read-only')
+      const ramStart = core._bw_ram_ptr(handle)
+      const zp = core._bw_cpu_reg(handle, 3)
+      const start = peek(zp) | peek((zp + 1) & 255) << 8
+      const end = core._bw_cpu_reg(handle, 4) | core._bw_cpu_reg(handle, 5) << 8
+      if (end <= start) throw Error('SAVE needs a nonempty memory range')
+      if (c64Disk.findPrg(name) !== undefined && !name.includes(42) && !name.includes(63)) {
+        errorCode = 2
+        throw Error('File already exists')
+      }
+      const program = new Uint8Array(end - start + 2)
+      program.set([start & 255, start >> 8])
+      program.set(core.HEAPU8.subarray(ramStart + start, ramStart + end), 2)
+      writable.savePrg(name, program)
+      c64Disk = openD64(writable.snapshot())
+      lastSave = {filename, sequence, address: start, bytes: end - start}
+      core._bw_c64_save_result(handle, 0)
+    } catch (error) {
+      lastSave = {filename, sequence, error: error.message}
+      core._bw_c64_save_result(handle, errorCode)
+    }
+  }
+
   function key(code, pressed) {
     if (code === 255) core._bw_c64_restore(handle, Number(pressed))
     else if (pressed) core._bw_key_down(handle, code)
@@ -157,8 +195,21 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
       requireOpen()
       if (cpc) throw Error('Drive 8 requires a C64')
       c64Disk = bytes === undefined ? undefined : openD64(bytes)
-      lastLoad = undefined
+      writable = lastLoad = lastSave = undefined
       core._bw_c64_drive8_load(handle, c64Disk ? 1 : 0)
+    },
+    newDrive8(title) {
+      requireOpen()
+      if (cpc) throw Error('Drive 8 requires a C64')
+      writable = createD64(title)
+      c64Disk = openD64(writable.snapshot())
+      lastLoad = lastSave = undefined
+      core._bw_c64_drive8_load(handle, 1)
+    },
+    exportDrive8() {
+      requireOpen()
+      if (!writable) throw Error('Create a writable drive 8 disk first')
+      return writable.snapshot()
     },
     mountDisk(bytes) {
       requireOpen()
@@ -215,6 +266,7 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
         }
         cycles += core._bw_exec(handle, palFrameUs)
         if (c64Disk && core._bw_c64_load_pending(handle)) finishDriveLoad()
+        if (c64Disk && core._bw_c64_save_pending(handle)) finishDriveSave()
         const sampleCount = onAudio ? core._bw_audio_count(handle) : 0
         const pointer = sampleCount ? core._bw_audio_ptr(handle) >>> 2 : 0
         const samples = sampleCount ? core.HEAPF32.slice(pointer, pointer + sampleCount) : undefined
@@ -223,7 +275,8 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
         if (samples) onAudio(samples, RETRO_SAMPLE_RATE)
       }
       return {machine, frames, cycles, pc: core._bw_cpu_reg(handle, 0), pendingKeys: queue.length,
-        ...(lastLoad ? {drive8: {...lastLoad}} : {})}
+        ...(lastLoad ? {drive8: {...lastLoad}} : {}),
+        ...(lastSave ? {drive8Save: {...lastSave}} : {})}
     },
     peek(address) {
       requireOpen()

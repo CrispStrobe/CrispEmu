@@ -170,6 +170,22 @@ for (const machine of ['cpc6128', 'c64']) {
     $('drive8').click()
     assert.equal($('drive8').getAttribute('aria-pressed'), 'false')
     assert.equal($('status').value, 'Drive 8 unmounted')
+    $('new-d64').click()
+    assert.equal($('status').value, 'Blank writable drive 8 mounted')
+    $('line').value = 'save"run me",8'
+    $('typing').dispatchEvent(new window.Event('submit', {cancelable: true}))
+    tick(120)
+    assert.equal($('status').value, 'RUN ME · saved to drive 8')
+    assert.match($('d64-status').value, /1 PRG files · writable/)
+    let url
+    const clickAnchor = window.HTMLAnchorElement.prototype.click
+    window.HTMLAnchorElement.prototype.click = function() { url = this.href }
+    try { $('save-d64').click() }
+    finally { window.HTMLAnchorElement.prototype.click = clickAnchor }
+    const imageBytes = new Uint8Array(await (await fetch(url)).arrayBuffer())
+    assert.equal(imageBytes.byteLength, 174848)
+    assert.match(String.fromCharCode(...imageBytes.subarray(0x16600, 0x16700)), /RUN ME/)
+
   }
   $('stop').click()
   assert.equal(timer, undefined)

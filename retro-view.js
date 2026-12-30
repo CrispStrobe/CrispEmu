@@ -14,9 +14,13 @@ const keys = new Map()
 let guest, timer, sound, openingSound, diskMounted = false
 let launch = 0, diskRequest = 0, d64Request = 0
 let catalog, d64Image, drive8Attached = false
+let writableMounted = false, writableSnapshot, saveSequence = 0
 function updateD64() {
   const hasPrograms = Boolean(catalog?.entries.length)
   get('d64-entries').hidden = !catalog
+  get('d64-program').hidden = !hasPrograms
+  get('new-d64').disabled = !guest
+  get('save-d64').disabled = !writableSnapshot
   get('d64-load').disabled = !hasPrograms || !guest
   get('drive8').disabled = !catalog || !guest
   get('drive8').textContent = drive8Attached ? 'Unmount drive 8' : 'Mount as drive 8'
@@ -72,7 +76,8 @@ function stop(message) {
   timer = undefined
   guest?.close()
   guest = undefined
-  drive8Attached = false
+  drive8Attached = writableMounted = false
+  saveSequence = 0
   diskMounted = false
   updateD64()
   updateDrive()
@@ -81,6 +86,7 @@ function stop(message) {
   get('stop').disabled = pause.disabled = get('fullscreen').disabled = true
   screen.hidden = get('joystick').hidden = get('typing').hidden = get('load').hidden = true
   pause.textContent = 'Pause'
+  if (catalog) showCatalog(catalog, d64Image)
   status.value = message
 }
 function failed(cause) {
@@ -97,7 +103,18 @@ async function file(name, limit = 16384) {
 }
 function tick() {
   try {
-    guest.run(1, {onAudio: sound?.push})
+    const {drive8Save} = guest.run(1, {onAudio: sound?.push})
+    if (drive8Save && drive8Save.sequence !== saveSequence) {
+      saveSequence = drive8Save.sequence
+      if (drive8Save.error) {
+        error.textContent = drive8Save.error
+      } else {
+        writableSnapshot = guest.exportDrive8()
+        showCatalog(openD64(writableSnapshot), writableSnapshot)
+        status.value = drive8Save.filename + ' · saved to drive 8'
+        error.textContent = ''
+      }
+    }
     const {width, height, rgba} = guest.video()
     if (screen.width !== width || screen.height !== height) {
       screen.width = width
@@ -153,7 +170,7 @@ machine.onchange = () => {
   get('drive').hidden = get('cpc').hidden = machine.value !== 'cpc6128'
   get('d64-controls').hidden = get('c64').hidden = machine.value !== 'c64'
   d64Request++
-  catalog = d64Image = undefined
+  catalog = d64Image = writableSnapshot = undefined
   get('d64').value = ''
   get('d64-status').value = ''
   updateD64()
@@ -225,6 +242,43 @@ get('save-disk').onclick = () => {
     error.textContent = ''
   } catch (cause) { error.textContent = cause.message }
 }
+function showCatalog(disk, bytes) {
+  const select = get('d64-entry')
+  const selected = select.value
+  select.replaceChildren()
+  for (const {number, name, blocks} of disk.entries) {
+    const option = document.createElement('option')
+    option.value = number
+    option.textContent = number + ' · ' + (name || 'Untitled') + ' · ' + blocks + ' blocks'
+    select.append(option)
+  }
+  if (disk.entries.some(entry => String(entry.number) === selected)) select.value = selected
+  catalog = disk
+  d64Image = bytes
+  get('d64-status').value = (disk.title || 'D64') + ' · ' + disk.entries.length + ' PRG files' +
+    (writableMounted ? ' · writable' : '')
+  updateD64()
+}
+get('new-d64').onclick = () => {
+  if (!guest || machine.value !== 'c64') return
+  try {
+    d64Request++
+    guest.newDrive8()
+    writableMounted = drive8Attached = true
+    saveSequence = 0
+    writableSnapshot = guest.exportDrive8()
+    get('d64').value = ''
+    showCatalog(openD64(writableSnapshot), writableSnapshot)
+    status.value = 'Blank writable drive 8 mounted'
+    error.textContent = ''
+    screen.focus()
+  } catch (cause) { error.textContent = cause.message }
+}
+get('save-d64').onclick = () => {
+  if (!writableSnapshot) return
+  download(writableSnapshot, 'c64-drive-8.d64')
+  status.value = 'Drive 8 image exported'
+}
 get('d64').onchange = async () => {
   if (!get('d64').files[0] || machine.value !== 'c64') return
   const ticket = ++d64Request
@@ -232,18 +286,10 @@ get('d64').onchange = async () => {
     const bytes = await file('d64', D64_LIMIT)
     if (ticket !== d64Request) return
     const disk = openD64(bytes)
-    const select = get('d64-entry')
-    select.replaceChildren()
-    for (const {number, name, blocks} of disk.entries) {
-      const option = document.createElement('option')
-      option.value = number
-      option.textContent = number + ' · ' + (name || 'Untitled') + ' · ' + blocks + ' blocks'
-      select.append(option)
-    }
     if (drive8Attached) guest.mountDrive8(bytes)
-    catalog = disk
-    d64Image = bytes
-    get('d64-status').value = (disk.title || 'D64') + ' · ' + disk.entries.length + ' PRG files'
+    writableMounted = false
+    saveSequence = 0
+    showCatalog(disk, bytes)
     error.textContent = ''
     updateD64()
   } catch (cause) {
@@ -271,7 +317,9 @@ get('drive8').onclick = () => {
   try {
     guest.mountDrive8(drive8Attached ? undefined : d64Image)
     drive8Attached = !drive8Attached
-    updateD64()
+    writableMounted = false
+    saveSequence = 0
+    showCatalog(catalog, d64Image)
     status.value = drive8Attached ? 'Read-only drive 8 mounted' : 'Drive 8 unmounted'
     error.textContent = ''
     screen.focus()
