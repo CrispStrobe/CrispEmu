@@ -13,6 +13,10 @@ self.onmessage = async ({data}) => {
         return
       }
     }
-    self.postMessage(data.limit === 0 ? session.snapshot() : session.run(data.limit))
+    try {
+      self.postMessage(data.prompt ? session.runToPrompt(data.debug) : data.limit === 0 ? session.snapshot() : session.run(data.limit, data.debug))
+    } catch (error) {
+      self.postMessage({...session.snapshot(), fault: error.message})
+    }
   } catch (error) { self.postMessage({error: error.message || String(error)}) }
 }

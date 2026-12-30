@@ -17,6 +17,7 @@ export async function createEsp(id, bytes, emit) {
   chip.uart[0].onTX = value => emit('UART0', value)
   let gpio = chip.gpio.readRegister(0)
   return {
+    pc: () => cpu.PC, memory: () => chip.iram.data.subarray(0, 32768), memoryBase: base,
     step() {
       if (cpu.PC < base || cpu.PC >= base + 32768) throw Error('PC outside ESP8266 IRAM')
       chip.step()

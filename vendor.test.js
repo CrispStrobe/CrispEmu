@@ -65,6 +65,12 @@ test('complete export carries every inventoried file and boots the 386 CLI', asy
     assert.equal(createHash('sha256').update(data).digest('hex'), expected, path)
   }
   assert.match(await readFile(join(target, 'index.html'), 'utf8'), /pc-emulator\/player\/index.html/)
+  assert.match(await readFile(join(target, 'LAB.md'), 'utf8'), /Run to A>/)
+  const paused = JSON.parse(run(target, 'crispemu.js', 'lab', '--cpu', 'i8085',
+    '--break', '2', '--memory', '0', '--history'))
+  assert.equal(paused.reason, 'breakpoint')
+  assert.equal(paused.memory.bytes[1], 42)
+  assert.deepEqual(paused.history, [0])
   for (const id of Object.keys(profiles)) {
     const result = JSON.parse(run(target, 'crispemu.js', 'lab', '--cpu', id, '--steps', '8'))
     assert.equal(result.id, id)

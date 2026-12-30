@@ -9,9 +9,9 @@ const root = dirname(fileURLToPath(import.meta.url))
 // Additional engines are documented in engines/NOTICE.md.
 // Nothing inside an input directory decides which inventory is trusted.
 const pins = {
-  'engines': 'caec83c87d4deaf39634d11d055e6648a5ad7e1e13713b555b13534f0c73637e',
+  'engines': '682a9dd36c19c611679de6f79c0ae123cb7ce7da8c94d9d45bd75faf2cb2e99a',
   'cpu-cores': '955b3168603a98a7ea46470ab52fc1d50c9ab829c856afaa419dfc0ad8708f1c',
-  'pc-emulator': '32cad5644ea633b9aebab230101a653cbaeeebeff3aac0191092066ab9bd84c5'
+  'pc-emulator': 'a14ed2ffb415d503fd8bc6e9291a9459b220ff46991b41d81f600b5081653bb8'
 }
 const digest = data => createHash('sha256').update(data).digest('hex')
 
@@ -33,7 +33,10 @@ export async function exportBench(target, {cpu = join(root, 'cpu-cores'), pc} = 
   if (pc) {
     await collect(files, 'pc-emulator', pc)
     await collect(files, 'engines', join(root, 'engines'))
-    for (const file of ['lab.html', 'lab.js', 'lab-cli.js', 'lab-worker.js', 'lab-view.js', 'trainers.js', 'boards.js', 'intel-hex.js', 'avr.js', 'arm.js', 'emu8052.js', 'm68k.js', 'esp8266.js'])
+    files.set('MACHINES.md', await readFile(join(root, 'MACHINES.md')))
+    const guide = await readFile(join(root, 'README.md'), 'utf8')
+    files.set('LAB.md', guide.slice(guide.indexOf('## Processor lab'), guide.indexOf('## Countdown')))
+    for (const file of ['lab.html', 'lab.js', 'lab-cli.js', 'lab-worker.js', 'lab-view.js', 'trainers.js', 'boards.js', 'esp32.js', 'computers.js', 'pdp11.js', 'intel-hex.js', 'debugger.js', 'avr.js', 'arm.js', 'emu8052.js', 'm68k.js', 'esp8266.js'])
       files.set(file, await readFile(join(root, file)))
   }
   for (const file of ['LICENSE', 'cli.js', 'smoke.js', 'view.js', 'countdown.js', 'index.html', 'trace.html', 'trace.js', 'trace-view.js', 'trace-cli.js', 'crispemu.js']) {
@@ -43,7 +46,8 @@ export async function exportBench(target, {cpu = join(root, 'cpu-cores'), pc} = 
       .replace(/ · <a href="\.\/pc-emulator\/[^"]+">[^<]+<\/a>/g, '')
     files.set(file, source)
   }
-  files.set('package.json', '{"type":"module","private":true,"license":"MPL-2.0"}\n')
+  files.set('package.json', JSON.stringify({type: 'module', private: true, license: 'MPL-2.0',
+    version: JSON.parse(await readFile(join(root, 'package.json'), 'utf8')).version}) + '\n')
   files.set('README.md', `# CrispEmu
 
 Run \`node smoke.js\` and \`node cli.js 8\` here with Node 22 or newer.
@@ -53,7 +57,7 @@ Start node crispemu.js gui in this folder and
 open http://127.0.0.1:8000/ for the browser controls. Stop with Ctrl+C.
 
 Run \`node cpu-cores/cpu-run.js --help\` for the ROM CLI.
-${pc ? 'Run node crispemu.js lab --help for additional processors.\nRun \`node pc-emulator/scripts/pc-run.mjs --help\` for the 386 CLI.\n' : ''}
+${pc ? 'See LAB.md for debugger and computer examples and MACHINES.md for limits. Run node crispemu.js lab --help for all processor IDs.\nRun \`node pc-emulator/scripts/pc-run.mjs --help\` for the 386 CLI.\n' : ''}
 Keep each package directory with its own license texts, notices, sources
 and inventory. The bench itself uses MPL-2.0. Supply your own guest media.
 `)

@@ -26,6 +26,7 @@ export async function create8052(id, bytes, emit, options = {}) {
   let cursor = core._emu_serial_read_idx()
   let cycles = 0
   return {
+    pc: () => core._emu_get_pc(),
     step() {
       const before = core._emu_get_sfr(0x90)
       for (let i = 0; i < 256; i++) {

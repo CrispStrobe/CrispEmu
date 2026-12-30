@@ -7,6 +7,15 @@ import {parseBytes} from './trace.js'
 const edited = 'B8 29 00 A3 00 05 A1 00 05 F4'
 import {avrProfiles} from './avr.js'
 const programs = {
+  cpm64k: ['3E 29 D3 81 C9','ACIA','a',41],
+  pdp11: ['C0 15 29 00 1F 10 40 01 00 00', 'RAM 0500', 'r0', 41],
+  kim1: ['A9 FF 8D 01 17 A9 29 8D 00 17 00','PA','a',41],
+  spectrum48: ['3E 29 D3 FE 76','ULA','a',41],
+  spectrum128: ['3E 29 D3 FE 76','ULA','a',41],
+  searle: ['3E 29 D3 81 76','ACIA','a',41],
+  ...Object.fromEntries(['esp32c3','esp32c5','esp32c6','esp32p4'].map(id =>
+    [id, [profiles[id][1].replace('A0 02','90 02'), 'UART0','uart0',41]])),
+  esp32s3: [profiles.esp32s3[1].replace('2A','29'),'UART0','uart0',41,'limit'],
   ...Object.fromEntries(Object.keys(avrProfiles).map(id => [id, ['0F EF 04 B9 09 E2 05 B9 FF CF', 'PORTB', 'r16', 41, 'limit']])),
   ...Object.fromEntries(['stm32f030', 'stm32g030'].map(id => [id, [profiles[id][1].replace('2A 20', '29 20'), 'GPIOA ODR', 'r0', 41]])),
   rp2040: ['01 49 29 20 08 60 00 BE 10 00 00 D0', 'SIO GPIO_OUT', 'r0', 41],
@@ -28,6 +37,7 @@ const programs = {
   cdp1802: ['7B 61 29 7A 00', 'OUT 1', 'q', 0],
   i8086: ['B0 28 FE C0 E6 00 F4', 'OUT 0', 'ax', 41],
   i8088: ['B0 28 FE C0 E6 00 F4', 'OUT 0', 'ax', 41],
+  rv32uart: [profiles.rv32uart[1].replace('A0 02','90 02'), 'UART', 'x10', 41],
   rv32: ['B7 00 00 10 13 05 90 02 23 80 A0 00 73 00 10 00', 'OUT', 'x10', 41]
 }
 for (const [id, [, source]] of Object.entries(profiles)) {

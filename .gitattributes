@@ -4,3 +4,6 @@
 engines/arm/LICENSE-rp2040js whitespace=cr-at-eol
 engines/emu8052/emu8052-console.patch -whitespace
 engines/m68k/Emscripten-LICENSE.txt -whitespace
+engines/pdp11/Emscripten-LICENSE.txt -whitespace
+engines/pdp11/SOURCE-NOTICES.txt -whitespace
+engines/pdp11/pdp11.mjs -whitespace

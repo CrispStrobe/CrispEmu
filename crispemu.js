@@ -10,14 +10,14 @@ const routes = new Map([
   ['rom', './cpu-cores/cpu-run.js'], ['pc', './pc-emulator/scripts/pc-run.mjs']
 ])
 const types = new Map(Object.entries({
-  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript',
+  '.bin': 'application/octet-stream', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript',
   '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm',
   '.md': 'text/plain; charset=utf-8', '': 'text/plain; charset=utf-8'
 }))
 
 export async function serve(port = 8000) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw Error('Expected port 0–65535')
-  const files = new Set(['index.html', 'trace.html', 'view.js', 'countdown.js', 'trace.js', 'trace-view.js', 'LICENSE', 'lab.html', 'lab.js', 'lab-worker.js', 'lab-view.js', 'trainers.js', 'boards.js', 'intel-hex.js', 'avr.js', 'arm.js', 'emu8052.js', 'm68k.js', 'esp8266.js'])
+  const files = new Set(['index.html', 'trace.html', 'view.js', 'countdown.js', 'trace.js', 'trace-view.js', 'LICENSE', 'lab.html', 'lab.js', 'lab-worker.js', 'lab-view.js', 'trainers.js', 'boards.js', 'esp32.js', 'computers.js', 'pdp11.js', 'intel-hex.js', 'debugger.js', 'avr.js', 'arm.js', 'emu8052.js', 'm68k.js', 'esp8266.js'])
   for (const dir of ['cpu-cores', 'pc-emulator', 'engines']) {
     let list
     try { list = await readFile(new URL(dir + '/SHA256SUMS', import.meta.url), 'utf8') }

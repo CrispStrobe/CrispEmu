@@ -16,6 +16,9 @@ textarea{width:100%;display:block;font:1rem/1.6 monospace}button{cursor:pointer}
 code{background:#1b2935;color:#bed1dc;padding:.3rem .6rem;border-radius:.35rem}b{color:#fff}
 #bus{max-height:14rem;overflow:auto;color:#bed1dc}
 #events{max-height:14rem;overflow:auto;line-height:1.7;background:#1b2935;padding:.6rem}
+#panel{white-space:pre-wrap;font-family:monospace;overflow-wrap:anywhere}
+#screen{width:100%;image-rendering:pixelated}
+#inspection{overflow:auto;max-height:10rem;white-space:pre-wrap;overflow-wrap:anywhere}
 </style>
 <a href="./index.html">← CrispEmu</a>
 <h1>Processor lab</h1>
@@ -24,6 +27,7 @@ code{background:#1b2935;color:#bed1dc;padding:.3rem .6rem;border-radius:.35rem}b
 <button id="example">Example</button>
 <label><span id="open-label">Open binary</span> <input type="file" id="file"></label>
 </div>
+<label hidden id="system-label">CP/M CCP+BDOS <input id="system" type="file"></label>
 <div id="wiring" hidden><div class="row">
 <label>Solver <select id="solver"><option value="compiled">Compiled</option><option value="reference">Reference</option></select></label>
 <label><input id="phase" type="checkbox"> Single bus ticks</label>
@@ -33,10 +37,17 @@ code{background:#1b2935;color:#bed1dc;padding:.3rem .6rem;border-radius:.35rem}b
 <p id="hint"></p>
 <label><span id="program-label">Program · hex bytes</span><textarea rows="2" id="bytes" spellcheck="false"></textarea></label>
 <div class="row">
-<button id="run">Run</button><button id="step">Step</button><button id="stop" disabled>Stop</button>
+<button id="run">Run</button><button id="prompt-run" hidden>Run to A&gt;</button><button id="step">Step</button><button id="stop" disabled>Stop</button>
 <button id="reset">Reset</button><label>Limit <input type="number" value="100" min="1" max="10000" id="limit"></label>
 </div>
-<form hidden id="reply"><label><span id="prompt"></span> <input id="answer" required maxlength="4" size="5"></label>
+<details><summary>Debugger</summary>
+<div class="row"><label>Break at PC <input id="breakpoint" placeholder="hex" size="9"></label>
+<label>Inspect <input id="memory" placeholder="hex" size="9"></label>
+<label><input type="checkbox" id="history"> Last 64 steps</label></div>
+<small>Addresses use hex. Inspect reads memory where available or offsets in the original binary. Run resumes past a breakpoint.</small>
+<pre id="inspection"></pre></details>
+<canvas id="screen" hidden></canvas>
+<form hidden id="reply"><label><span id="prompt"></span> <input id="answer" required maxlength="48" size="12"></label>
 <button>Send and continue</button></form>
 <div role="alert" id="error"></div>
 <output id="status"></output>

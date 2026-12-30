@@ -1,6 +1,7 @@
 # What can run in CrispEmu?
 
-The current distribution uses two unmodified [cw-board packages](https://github.com/CrispStrobe/cw-board/tree/803521f57f8afc0df9914810d8ebcf356425d839/packages).
+The current distribution uses two [cw-board packages](https://github.com/CrispStrobe/cw-board/tree/803521f57f8afc0df9914810d8ebcf356425d839/packages).
+The PC package adds the Z80 CompactFlash dependency from that same revision.
 A chip instruction set, a complete computer and an execution mode are separate promises.
 
 | Available now | Interface | Boundary |
@@ -10,9 +11,16 @@ A chip instruction set, a complete computer and an execution mode are separate p
 | 8085 | Processor lab, CLI and session API | Instruction execution with local address latch and I/O bus. |
 | RCA CDP1802 | Processor lab, CLI and session API | 64 KiB, OUT ports, Q and IDL. |
 | 8086 and 8088 | Processor lab, CLI and session API | Real-mode raw programs on two functional boards. 8088 adds estimated timings with fallback counts. |
+| KIM-1 | Lab, CLI, session | Teaching monitor, NMOS 6502, 512-byte user program at $0200, PA/PB and display. |
+| ZX Spectrum 48K and 128K | Lab, CLI, session | ULA frames, keys, border and 128K banking. Raw ROMs supplied by user. |
+| Searle Z80 | Lab, CLI, session | 8 KiB ROM and MC6850 ACIA. |
+| Z80 CP/M 64K | Lab, CLI, session | Raw transient program or real CP/M 2.2 with external system image. Drive A resets with the session. |
+| ESP32-C3, C5, C6, P4, S3 | Lab, CLI, session | Direct SRAM boot, counters and UART0. The backend exposes cycle budgets without PC, interactive registers or boot ROM. |
+| PDP-11/45 | Lab, CLI, session | SIMH trace of up to 128 instructions with registers and one RAM probe. No disk boot or mid-trace mutation. |
+| RV32IMAC UART | Lab, CLI, session | NS16550A register model at $10000000 with machine external interrupt, serial input and output. |
 | RV32IMA | Processor lab, CLI and session API | 64 KiB RAM and byte output at $10000000. No Linux boot profile. |
 | 8051 and STC12, STC15, STC89 | Processor lab, CLI and session API | WASM, P1 latch changes, instruction stepping. STC89C52 and STC89C52RC share part ID 2. |
-| ATmega48, 88, 168, 328P, 32U4, 2560 | Lab, CLI, session | AVR8js, little-endian flash up to the part limit (256 KiB for 2560), word PC, SRAM, GPIO latch events. No timer or USB models enabled. |
+| ATmega48, 88, 168, 328P, 32U4, 2560 | Lab, CLI, session | AVR8js, little-endian flash up to the part limit (256 KiB for 2560), word PC, SRAM, GPIO latch events. Driven inputs on all six. Timers 0–2, INT0/1 and pin-change interrupts on 48, 88, 168 and 328P. No USB. |
 | STM32F030, STM32G030 | Lab, CLI, session | Start with SP and reset vectors at $08000000. RCC-gated GPIO and USART1 TX. Timing estimates. |
 | RP2040 | Lab, CLI, session | Single Thumb core in SRAM at $20000000, SIO output latch. No boot ROM, second core or UF2 loader. |
 | ESP8266 | Lab, CLI, session | LX106 raw IRAM at $40100000, 32 KiB loader, GPIO_OUT changes and UART0 TX callback. Instruction ticks. No ROM or Wi-Fi firmware. |
@@ -41,12 +49,12 @@ The [board source](https://github.com/CrispStrobe/cw-board/tree/480fa501/src) co
 | 386DX wired | Extend transfer comparisons to peripherals, interrupts and compiled native kernels. |
 | 8051 and STC variants | Test timers, UART and GPIO edges per part before exposing peripheral wiring. |
 | AVR, RP2040, STM32, ESP8266 | Test timer interrupts, serial receive and external pin transitions against independent traces. Add a firmware loader only for verified image formats. |
-| RV32 | Add a UART, interrupts, virtual disks and a separate Linux machine. |
+| RV32 | Qualify interrupt handlers, virtual disks and a separate Linux machine. |
 | MCS-48 / 8049, TMS1600, CARDIAC | Add CP1 keypad and front panel display, validate the native Microtronic monitor and connect external CARDIAC I/O. |
 | 6809 and 68k | Check interrupt entry, STOP wakeup, bus errors and exception frames against independent traces. |
-| KIM-1, Spectrum, CP/M | Add profiles around the 6502 and Z80 cores with monitor, display and keyboard or serial tests. Keep media optional. |
-| ESP32 LX6, S3, C3 and C6 | Qualify each supplier separately with reset, GPIO, UART and interrupt tests. A shared architecture alone does not establish support. |
-| PDP-11, CPC and C64 | Separate machine packages with media selection, boot tests, input and restart. Keep ROMs and disks out of the default bundle. |
+| KIM-1, Spectrum, CP/M | Add keypad interaction, tape and snapshot import, persistent RAM disks and optional VDP output. |
+| ESP32 | Qualify classic LX6 with external ROM, expose PC and register access upstream and test GPIO and interrupt delivery. |
+| PDP-11, CPC and C64 | Add interactive disk and ROM boot with media selection, input and restart. Keep ROMs and disks out of the default bundle. |
 | MakeCode Arcade | Separate game runtime or board profile. Require a reproducible build, working screen, buttons, sound and restart. It is not a CPU instruction set. |
 
 ## Admission checks

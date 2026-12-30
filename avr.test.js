@@ -59,3 +59,102 @@ test('ATmega2560 STS reaches extended PORTL', async () => {
   assert.deepEqual(events, [['PORTL', 42]])
   assert.equal(cpu.read().registers.pc, 3)
 })
+
+for (const id of Object.keys(avrProfiles)) {
+  test(id + ' samples external pins and lets output drivers take precedence', async () => {
+    // IN r16,PINB / OUT DDRB,r16 / OUT DDRB,r0 / IN r17,PINB
+    const cpu = await createAvr(id, Uint8Array.of(3, 0xb1, 4, 0xb9, 4, 0xb8, 0x13, 0xb1))
+    assert.throws(() => cpu.input('PB8=1'), /pin/)
+    assert.throws(() => cpu.input('PB0=2'), /pin/)
+    if (id !== 'atmega2560') assert.throws(() => cpu.input('PL0=1'), /pin/)
+    cpu.input('PB5=1')
+    cpu.input('pb0=1')
+    cpu.step()
+    assert.equal(cpu.read().registers.r16, 33)
+    cpu.step()
+    assert.equal(cpu.read().registers.pinb, 0)
+    cpu.input('PB0=0')
+    cpu.step()
+    cpu.step()
+    assert.equal(cpu.read().registers.r17, 32)
+  })
+}
+
+for (const [id, stride] of [['atmega48', 1], ['atmega88', 1], ['atmega168', 2], ['atmega328p', 2]]) {
+  test(id + ' executes Timer0 compare A handler and returns from interrupt', async () => {
+    const bytes = new Uint8Array(64)
+    // OCR0A = 3, TIMSK0 = OCIE0A, TCCR0B = 1, SEI, RJMP .
+    bytes.set([3, 0xe0, 7, 0xbd, 2, 0xe0, 0, 0x93, 0x6e, 0, 1, 0xe0, 5, 0xbd, 0x78, 0x94, 0xff, 0xcf])
+    bytes.set([0x1a, 0xe2, 0x18, 0x95], 14 * stride * 2) // LDI r17,42 / RETI
+    const cpu = await createAvr(id, bytes)
+    const {sp} = cpu.read().registers
+    for (let i = 0; i < 8; i++) cpu.step()
+    const {registers} = cpu.read()
+    assert.equal(registers.pc, 14 * stride)
+    assert.equal(registers.sp, sp - 2)
+    assert.equal(registers.timsk0, 2)
+    assert.equal(registers.tifr0 & 2, 0)
+    cpu.step()
+    cpu.step()
+    assert.equal(cpu.read().registers.pc, 8)
+    assert.equal(cpu.read().registers.sp, sp)
+    assert.equal(cpu.read().registers.r17, 42)
+  })
+
+  test(id + ' dispatches PCINT0 from an external PB0 edge', async () => {
+    // Jump over vectors. Set PCMSK0 and PCICR, SEI, RJMP .
+    const bytes = new Uint8Array(32)
+    bytes.set([7, 0xc0])
+    bytes.set([1, 0xe0, 0, 0x93, 0x6b, 0, 0, 0x93, 0x68, 0, 0x78, 0x94, 0xff, 0xcf], 16)
+    const cpu = await createAvr(id, bytes)
+    for (let i = 0; i < 5; i++) cpu.step()
+    cpu.input('PB1=1')
+    cpu.step()
+    assert.equal(cpu.read().registers.pc, 14)
+    cpu.input('PB0=1')
+    assert.equal(cpu.read().registers.pcifr, 1)
+    cpu.step()
+    assert.equal(cpu.read().registers.pc, 3 * stride)
+    assert.equal(cpu.read().registers.pcifr, 0)
+  })
+}
+
+test('simultaneous timers advance independently of debugger snapshots', async () => {
+  // Write 1 to TCCR0B, TCCR1B, TCCR2B and loop.
+  const bytes = Uint8Array.of(1, 0xe0, 5, 0xbd, 0, 0x93, 0x81, 0, 0, 0x93, 0xb1, 0, 0xff, 0xcf)
+  const cpu = await createAvr('atmega328p', bytes)
+  for (let i = 0; i < 160; i++) cpu.step()
+  const state = cpu.read()
+  assert.deepEqual(cpu.read(), state)
+  assert.ok(state.registers.tcnt1 > 255)
+  assert.equal(state.registers.tcnt0, (state.registers.tcnt1 + 2) & 255)
+  assert.equal(state.registers.tcnt2, (state.registers.tcnt1 - 2) & 255)
+  assert.equal(state.registers.tifr0 & 1, 1)
+})
+
+test('INT0 responds to a rising edge on PD2', async () => {
+  const bytes = new Uint8Array(32)
+  bytes.set([7, 0xc0])
+  // EICRA = 3, EIMSK = 1, SEI, RJMP .
+  bytes.set([3, 0xe0, 0, 0x93, 0x69, 0, 1, 0xe0, 0x0d, 0xbb, 0x78, 0x94, 0xff, 0xcf], 16)
+  const cpu = await createAvr('atmega328p', bytes)
+  for (let i = 0; i < 7; i++) cpu.step()
+  assert.equal(cpu.read().registers.pc, 14)
+  cpu.input('PD2=1')
+  assert.equal(cpu.read().registers.eifr, 1)
+  cpu.step()
+  assert.equal(cpu.read().registers.pc, 2)
+})
+
+test('Timer0 output compare toggles PD6 without changing the PORTD latch', async () => {
+  // DDRD = 64, TCCR0A = COM0A0 | WGM01, OCR0A = 3, TCCR0B = 1, RJMP .
+  const bytes = Uint8Array.of(0, 0xe4, 0x0a, 0xb9, 2, 0xe4, 4, 0xbd, 3, 0xe0, 7, 0xbd, 1, 0xe0, 5, 0xbd, 0xff, 0xcf)
+  const events = []
+  const cpu = await createAvr('atmega328p', bytes, (...event) => events.push(event))
+  for (let i = 0; i < 10; i++) cpu.step()
+  assert.equal(cpu.read().registers.portd, 0)
+  assert.equal(cpu.read().registers.pind, 64)
+  cpu.step()
+  cpu.step()
+  assert.deepEqual(events, [['PORTD', 64], ['PORTD', 0]])
+})

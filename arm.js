@@ -26,7 +26,7 @@ async function stm32(g0, bytes, emit) {
   m.flash.fill(255)
   m.loadFirmware(bytes)
   return {
-    core: m.core, bus: m.bus,
+    sram: m.sram, core: m.core, bus: m.bus,
     outputs: {'GPIOA ODR': () => gpioA.odr, 'GPIOB ODR': () => gpioB.odr, 'GPIOC ODR': () => gpioC.odr},
     clock: () => m.clockHz,
     tick(ns) {
@@ -48,7 +48,7 @@ async function rp2040(bytes, emit) {
   // Upstream PIO uses a host timer that would keep running after a lab stop.
   for (const pio of rp.pio) pio.run = () => { throw Error('Asynchronous PIO unavailable in single-step mode') }
   return {
-    core: rp.core, bus: rp, outputs: {'SIO GPIO_OUT': () => rp.sio.gpioValue},
+    sram: rp.sram, core: rp.core, bus: rp, outputs: {'SIO GPIO_OUT': () => rp.sio.gpioValue},
     clock: () => rp.clkSys, tick: ns => rp.clock.tick(ns)
   }
 }
@@ -56,7 +56,7 @@ async function rp2040(bytes, emit) {
 export async function createArm(id, bytes, emit, options = {}) {
   if (!Object.hasOwn(armProfiles, id)) throw Error('Unknown ARM processor')
   if (id === 'rp2040' && bytes.length < 2) throw Error('Expected a Thumb instruction')
-  const {core, bus, outputs, clock, tick} = id === 'rp2040' ? await rp2040(bytes, emit) :
+  const {sram, core, bus, outputs, clock, tick} = id === 'rp2040' ? await rp2040(bytes, emit) :
     await stm32(id === 'stm32g030', bytes, emit)
   const fault = (name, message) => { throw Error(name + ' ' + message) }
   bus.logger = {debug() {}, info() {}, warn: fault, error: fault}
@@ -68,6 +68,7 @@ export async function createArm(id, bytes, emit, options = {}) {
   }
   const watched = Object.entries(outputs).map(([port, read]) => ({port, read, last: read()}))
   return {
+    pc: () => core.PC, memory: () => sram, memoryBase: 0x20000000,
     step() {
       const hz = clock()
       tick(core.executeInstruction() * 1e9 / hz)

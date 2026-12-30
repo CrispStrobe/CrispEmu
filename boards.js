@@ -33,9 +33,16 @@ async function functionalCPU(dx, bytes, emit) {
     cpu = new ProtectedI80286(bus)
     cpu.cs = cpu.ip = 0
   }
+  const {disasmI80386} = await import('./pc-emulator/src/i80386-disasm.js')
   const names = dx ? ['eax','ebx','ecx','edx','ebp','esp','esi','edi','eip','eflags','cr0'] :
     ['ax','bx','cx','dx','bp','sp','si','di','ip','flags','msw']
   return {
+    memory: () => memory, pc: () => dx ? cpu.eip : cpu.ip,
+    decode() {
+      if (dx ? cpu.cr0 & 1 : cpu.msw & 1) return
+      const ip = dx ? cpu.eip : cpu.ip
+      return disasmI80386(bus.read, (cpu.cs << 4) + ip, {eip: ip}).text
+    },
     step() {
       cpu.step()
       if (cpu.shutdown) throw Error('CPU shutdown')
@@ -119,6 +126,7 @@ export async function createBoard(id, bytes, emit, options) {
   if (bytes.length !== rom.length) rom.set([0xf0, 0], 4094)
   const m = new M6809Trainer({rom, onSerial: value => emit('ACIA', value)})
   return {
+    pc: () => m.pc, memory: () => m.mem,
     input(value) {
       if (!/^[0-9a-f]{2}$/i.test(value)) throw Error('Enter one hexadecimal serial byte')
       if (m.acia.rdrf) throw Error('ACIA input is still pending')

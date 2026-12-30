@@ -39,3 +39,12 @@ The workbench loads each supplier only for its selected profile. Keep the
 [ESP8266js](esp8266/NOTICE.md), [8052](emu8052/NOTICE.md) and
 [Musashi](m68k/NOTICE.txt) notices and associated license files with the
 modules. See [68000 build details](m68k/README.md).
+
+The [ESP32 modules](esp32/NOTICE.md) use the MIT esp32sim WASM supplier.
+See [KIM-1 and Spectrum](computers/README.md) for machine dependencies.
+The Z80 and W65C02 disassemblers in computers/ and riscv32-uart.js are
+unchanged cw-board files from 480fa501 under its default MPL-2.0 terms.
+
+The [PDP-11 trace](pdp11/NOTICE.md) uses SIMH. The CP/M board uses
+cw-board 480fa501 cpm-system.js under MPL-2.0 and the MIT BIOS from
+roms/cpm (computers/bios.asm and bios.bin). No CCP or BDOS is bundled.

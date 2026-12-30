@@ -95,8 +95,12 @@ export async function createTrainer(id, bytes, emit) {
     const m = new M6507Machine()
     m.loadRom(rom)
     m.reset()
+    const {disasm6502} = await import('./engines/computers/w65c02-disasm.js')
     const {cpu, riot} = m
     return {
+      pc: () => cpu.pc, memory: () => m.rom, memoryBase: 0x1000,
+      decode: () => (cpu.pc & 0x1000) && (cpu.pc & 4095) <= 4093 ?
+        disasm6502(a => m.rom[a & 4095], cpu.pc).text : undefined,
       step() {
         const a = riot.ora & riot.ddra, b = riot.orb & riot.ddrb
         m.step()
@@ -121,7 +125,10 @@ export async function createTrainer(id, bytes, emit) {
     m = new MCS48({rom: bytes})
   }
   const cpu = m.cpu ?? m
+  const {disasmMCS48} = await import('./engines/trainers/mcs48-disasm.js')
   return {
+    pc: () => cpu.pc, memory: () => cpu.rom,
+    decode: () => disasmMCS48(cpu.rom, cpu.pc).text,
     step() {
       const {p1, p2} = cpu
       m.step()

@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
+import {computerProfiles, createComputer} from './computers.js'
+import {esp32Profiles, createEsp32} from './esp32.js'
+import {pdp11Profiles, createPdp11} from './pdp11.js'
+import {debuggerFor} from './debugger.js'
 import {avrFlashSize, avrProfiles, createAvr} from './avr.js'
 import {armProfiles, createArm} from './arm.js'
 import {extra8052Profiles, create8052} from './emu8052.js'
@@ -12,6 +16,7 @@ const parts = {stc12c5a60s2: 0, stc15f2k60s2: 1, stc89c52: 2, stc89c52rc: 2, stc
 const x86 = 'EB 00 B0 80 E6 03 B0 2A E6 00 F4'
 const mcs = '74 2A F5 90 80 FE'
 export const profiles = {
+  ...pdp11Profiles, ...computerProfiles, ...esp32Profiles,
   ...avrProfiles,
   ...armProfiles,
   ...extra8052Profiles,
@@ -22,6 +27,7 @@ export const profiles = {
   cdp1802: ['RCA CDP1802', '7B 61 2A 7A 00', 'Raise Q, send 42 to port 1, lower Q and wait.'],
   i8086: ['Intel 8086', x86, 'Configure the 8255 and write 42 to port A.'],
   i8088: ['Intel 8088', x86, 'Run the same 8255 program with 8088 timing estimates.'],
+  rv32uart: ['RISC-V RV32IMAC · 16550', 'B7 00 00 10 13 05 A0 02 23 80 A0 00 73 00 10 00', '16550 UART at $10000000 with machine external interrupt. Reset, then send a hex byte to a receiver program.'],
   rv32: ['RISC-V RV32IMA', 'B7 00 00 10 13 05 A0 02 23 80 A0 00 73 00 10 00', 'Store 42 at $10000000 (byte output) and stop on EBREAK.'],
   ...Object.fromEntries(['8051', ...Object.keys(parts)].map(id =>
     [id, [id.toUpperCase(), mcs, 'Write 42 to P1 and loop. Use a step limit to stop.']]))
@@ -52,6 +58,7 @@ async function make8051(id, bytes, emit) {
   } finally { e._free(ptr) }
   let cycles = 0
   return {
+    pc: () => e._emu_get_pc(),
     step() {
       const before = e._emu_get_sfr(0x90)
       for (let i = 0; i < 256; i++) {
@@ -70,6 +77,9 @@ async function make8051(id, bytes, emit) {
 
 async function machine(id, bytes, emit, options) {
   if (!isWired(id) && (options.phase || options.disconnect || options.solver != null || options.hold != null)) throw Error('Choose a wired x86 processor')
+  if (Object.hasOwn(pdp11Profiles, id)) return createPdp11(id, bytes, emit, options)
+  if (Object.hasOwn(computerProfiles, id)) return createComputer(id, bytes, emit, options)
+  if (Object.hasOwn(esp32Profiles, id)) return createEsp32(id, bytes, emit, options)
   if (Object.hasOwn(avrProfiles, id)) return createAvr(id, bytes, emit, options)
   if (Object.hasOwn(armProfiles, id)) return createArm(id, bytes, emit, options)
   if (Object.hasOwn(extra8052Profiles, id)) return create8052(id, bytes, emit, options)
@@ -83,6 +93,7 @@ async function machine(id, bytes, emit, options) {
     const cpu = new I8085Machine({onIoWrite: port})
     cpu.mem.set(bytes)
     return {
+      pc: () => cpu.pc, memory: () => cpu.mem,
       step() {
         cpu.step()
         if (cpu.fault) throw Error(cpu.fault)
@@ -98,6 +109,7 @@ async function machine(id, bytes, emit, options) {
     cpu.mem.set(bytes)
     cpu.start(0)
     return {
+      pc: () => cpu.r[cpu.p], memory: () => cpu.mem,
       step() {
         cpu.step()
         cpu.outEvents.length = 0
@@ -107,13 +119,21 @@ async function machine(id, bytes, emit, options) {
         q: cpu.q, p: cpu.p, x: cpu.x, ...Object.fromEntries(Array.from(cpu.r, (v, i) => ['r' + i.toString(16), v]))}})
     }
   }
-  if (id === 'rv32') {
+  if (id === 'rv32' || id === 'rv32uart') {
     const {RiscV32} = await import('./engines/riscv32.js')
     const mem = new Uint8Array(65536)
     mem.set(bytes)
-    const cpu = new RiscV32(mem, {ramMirror: false, io8: [{base: 0x10000000, size: 1,
-      load8: () => 0, store8: (_, v) => emit('OUT', v)}]})
+    const uart = id === 'rv32uart' && (await import('./engines/riscv32-uart.js')).createUart({
+      onSerial: v => emit('UART', v), onRx: level => cpu.setInterruptPending(1 << 11, level)
+    })
+    const cpu = new RiscV32(mem, {decodeCache: options.decodeCache !== false, ramMirror: false, io8: [uart || {
+      base: 0x10000000, size: 1, load8: () => 0, store8: (_, v) => emit('OUT', v)}]})
     return {
+      pc: () => cpu.pc, memory: () => mem,
+      input: uart ? value => {
+        if (!/^[0-9a-f]{2}$/i.test(value)) throw Error('Enter one hexadecimal serial byte')
+        uart.rxPush(parseInt(value, 16))
+      } : undefined,
       step() {
         cpu.step()
         if (cpu.trap) throw Error(cpu.trap.cause + ' at PC ' + cpu.trap.pc)
@@ -133,19 +153,34 @@ async function machine(id, bytes, emit, options) {
     board.mem.set(bytes)
     const cpu = board.cpu
     cpu.cs = cpu.ip = 0
+    const {disasmI8086} = await import('./pc-emulator/src/i8086-disasm.js')
     return {
+      pc: () => cpu.ip, memory: () => board.mem,
+      decode: () => disasmI8086(a => board.mem[a & 0xfffff], (cpu.cs << 4) + cpu.ip, {ip: cpu.ip}).text,
       step() { board.step(); if (cpu.halted) return 'halted' },
       read: () => ({cycles: board.cycles, timing: board.cycleTimingStats(),
         registers: Object.fromEntries(['cs','ip','ax','bx','cx','dx','si','di','bp','sp','ds','es','ss','flags'].map(k => [k, cpu[k]]))})
     }
   }
-  return make8051(id, bytes, emit)
+  if (id === '8051' || Object.hasOwn(parts, id)) return make8051(id, bytes, emit)
+  throw Error('Missing processor adapter for ' + id)
+}
+
+export function inputPrompt(id) {
+  if (Object.hasOwn(avrProfiles, id)) return 'Drive pin (PB0=1 or PB0=0)'
+  if (id === 'm6809' || id === 'searle') return 'ACIA byte (00–FF)'
+  if (['m68000', 'rv32uart'].includes(id)) return 'UART byte (00–FF)'
+  if (id === 'kim1') return 'Port B (00–FF)'
+  if (id === 'cpm64k') return 'Console line'
+  if (id.startsWith('spectrum')) return 'Keys (caps z, enter or release)'
 }
 
 export const imageLimit = id => avrFlashSize(id) ?? 65536
 
 export async function createLab(id, bytes, options = {}) {
   if (!Object.hasOwn(profiles, id)) throw Error('Unknown processor')
+  if (options.system && id !== 'cpm64k') throw Error('System image requires the CP/M 64K board')
+  if (options.decodeCache === false && !['rv32', 'rv32uart'].includes(id)) throw Error('Uncached execution requires RV32')
   const listing = typeof bytes === 'string'
   if (listing && (!Object.hasOwn(listings, id) || !bytes.trim() || bytes.length > 65536))
     throw Error('Use a nonempty CARDIAC or Microtronic listing up to 65536 characters')
@@ -153,31 +188,50 @@ export async function createLab(id, bytes, options = {}) {
   const original = listing ? bytes : Uint8Array.from(bytes)
   let steps = 0, reason = 'ready', fault
   const events = []
+  let cursor = 0
   const cpu = await machine(id, original, (port, value) => {
-    if (events.length === 64) events.shift()
-    events.push({step: steps + 1, port, value})
+    events[cursor] = {step: steps + 1, port, value}
+    cursor = (cursor + 1) & 63
   }, options)
-  const snapshot = () => ({id, steps, reason, fault, ...cpu.read(), events: structuredClone(events)})
+  const prepare = debuggerFor(cpu, original)
+  const snapshot = () => ({id, steps, reason, fault, ...cpu.read(), events: structuredClone(events.length < 64 || !cursor ? events : events.slice(cursor).concat(events.slice(0, cursor)))})
+  function execute(limit, control) {
+    if (!Number.isInteger(limit) || limit < 1 || limit > 10000) throw Error('Choose 1–10000 steps')
+    if (!['ready', 'limit', 'breakpoint'].includes(reason)) return reason
+    reason = 'limit'
+    for (let i = 0; i < limit; i++) {
+      if (control.before && control.before(i)) { reason = 'breakpoint'; break }
+      let stop
+      try { stop = cpu.step() }
+      catch (error) { reason = 'fault'; fault = error.message || String(error); break }
+      // CARDIAC retries INP at the same PC until a card is available.
+      if (id !== 'cardiac' || stop !== 'waiting') steps++
+      if (stop) { reason = stop; break }
+    }
+    return reason
+  }
   return {
     snapshot,
+    advance(limit = 100) { return execute(limit, prepare()) },
     input(value) {
-      if (!cpu.input || (['m6809', 'm68000'].includes(id) ? !['ready', 'limit'].includes(reason) : reason !== 'waiting')) throw Error('No input requested')
+      if (!cpu.input || (inputPrompt(id) ? !['ready', 'limit', 'breakpoint'].includes(reason) : reason !== 'waiting')) throw Error('No input requested')
       cpu.input(String(value).trim())
       reason = 'ready'
     },
-    run(limit = 100) {
-      if (!Number.isInteger(limit) || limit < 1 || limit > 10000) throw Error('Choose 1–10000 steps')
-      if (!['ready', 'limit'].includes(reason)) return snapshot()
-      reason = 'limit'
-      for (let i = 0; i < limit; i++) {
-        let stop
-        try { stop = cpu.step() }
-        catch (error) { reason = 'fault'; fault = error.message || String(error); break }
-        // CARDIAC retries INP at the same PC until a card is available.
-        if (id !== 'cardiac' || stop !== 'waiting') steps++
-        if (stop) { reason = stop; break }
-      }
-      return snapshot()
+    runToPrompt(debug) {
+      if (id !== 'cpm64k' || !options.system) throw Error('Load a CP/M 2.2 system image first')
+      const before = steps
+      let state
+      do {
+        state = this.run(10000, debug)
+        if (state.reason !== 'limit' || /(?:^|\n)A>$/.test(state.display)) return state
+      } while (steps - before < 500000)
+      return {...state, fault: 'No A> prompt within 500000 steps'}
+    },
+    run(limit = 100, debug) {
+      const control = prepare(debug)
+      execute(limit, control)
+      return control.finish(snapshot())
     }
   }
 }

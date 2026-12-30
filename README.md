@@ -2,13 +2,13 @@
 
 [Run the demo](https://crispstrobe.github.io/CrispEmu/) · [Processor lab](https://crispstrobe.github.io/CrispEmu/lab.html) · [Instruction debugger](https://crispstrobe.github.io/CrispEmu/trace.html) · [CPU ROM runner](https://crispstrobe.github.io/CrispEmu/cpu-cores/demo/) · [386 PC](https://crispstrobe.github.io/CrispEmu/pc-emulator/player/)
 
-Compare a program on **W65C02, NMOS 6502 and Z80**, inspect the instructions that changed a byte, or boot a **functional 80386 AT**. The [35 lab profiles](MACHINES.md) include ATmega AVR, STM32, RP2040, ESP8266, 8052, 68000, 8085, CDP1802, 8086, 8088, RV32IMA, 8051, STC devices, a 6809 trainer, six teaching profiles and functional or wired x86 execution. CrispEmu runs in a browser and from the command line. The examples include their own small programs. No OS image or account is required.
+Compare a program on **W65C02, NMOS 6502 and Z80**, inspect the instructions that changed a byte, or boot a **functional 80386 AT**. The [47 lab profiles](MACHINES.md) include KIM-1, ZX Spectrum, Searle Z80, a CP/M board, a PDP-11 trace, five ESP32 variants, ATmega AVR, STM32, RP2040, ESP8266, 8052, 68000, 8085, CDP1802, 8086, 8088, RV32IMA, 8051, STC devices, a 6809 trainer, six teaching profiles and functional or wired x86 execution. CrispEmu runs in a browser and from the command line. The examples include their own small programs. No OS image or account is required.
 
 Try **Instruction trace → Run** twice, then select step 2. RAM at $4000 goes back from 7 to 8. Choose **Latest** to return to the stopped CPU. In **386 PC**, start the built-in demo and send text over COM1 to see it echoed.
 
 ## Downloads
 
-[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.5.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.5.0)
+[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.6.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.6.0)
 
 The portable ZIP needs Node for the CLI or a local web server for the GUI. The Mac preview bundles Node. From its extracted directory, run `./crispemu gui` or `./crispemu countdown 8`. It is a terminal launcher with a browser interface and is unsigned. Use the source or portable build if macOS blocks it.
 
@@ -78,6 +78,59 @@ Import `createLab` from `./lab.js`, then use
 and `session.run(10)`. Use a worker for user programs. Browser hosts for
 8051 must load `engines/stc/emu8051.js` as a classic script or use the supplied
 classic worker. See [lab sources and licenses](engines/NOTICE.md).
+
+### Inspect execution
+
+Open **Debugger** in the lab. Enter a hexadecimal PC under **Break at PC**.
+Use Run to stop before the instruction. Run again to execute it and stop on
+the next visit. **Last 64 steps** records the PCs visited in order. **Inspect**
+shows up to 32 bytes. The result labels the data as live memory or the original
+binary file. Peripheral reads never take place just to refresh this view.
+AVR uses word PCs and byte addresses for data. On x86 enter IP or EIP.
+
+```sh
+node crispemu.js lab --cpu i8085 --break 2 --history --memory 0
+node crispemu.js lab --cpu atmega328p --input PB0=1 --hex '03 B1 05 B9 FF CF'
+node crispemu.js lab --cpu rv32uart --input 41 --hex 'B7 00 00 10 03 C5 00 00 23 80 A0 00 73 00 10 00'
+node crispemu.js lab --cpu pdp11
+```
+
+The debugger offers next-instruction text on the functional real-mode x86
+boards, Z80 machines, MCS-48, CP1, 6507 ROM and captured PDP-11 steps.
+ESP32 exposes counters and UART events only. The PDP-11/45 captures up to
+128 SIMH steps at startup. Reset starts a fresh trace. Its RAM 0500 event
+uses octal notation. The debugger address controls always use hex.
+
+For repeated bounded execution use `session.advance(1000)` to return the
+stop reason and `session.snapshot()` when the host needs updated state.
+Use `session.run(100, {breakpoint: '2', memory: '0', history: true})` for
+interactive debugging. Run `node tools/compare-lab.mjs` from the checkout
+to compare RV32 cached and uncached decoding and snapshot costs. The probe
+checks state equality after each round. The CLI accepts `--uncached` for
+rv32 and rv32uart. Wired x86 still uses its bus solver.
+
+### Run a computer
+
+* [KIM-1](https://crispstrobe.github.io/CrispEmu/lab.html#kim1) loads raw
+  bytes at $0200. Reset and send a port B input before running.
+* [Spectrum 48K](https://crispstrobe.github.io/CrispEmu/lab.html#spectrum48)
+  and [128K](https://crispstrobe.github.io/CrispEmu/lab.html#spectrum128)
+  show the ULA frame and border. Enter held keys such as `caps z`, then
+  `release`. Supply your own ROM for a full system.
+* [CP/M board](https://crispstrobe.github.io/CrispEmu/lab.html#cpm64k)
+  runs the raw demo at $0100 by default. To boot CP/M, select your
+  64K CP/M 2.2 CCP+BDOS image (5632 or 5683 bytes), then **Run to A>**.
+  Send `DIR` and `LAB`. The current binary becomes LAB.COM on drive A.
+  The supplied demo prints an asterisk. Reset rebuilds the volatile disk.
+  The BIOS is included. The operating system is supplied separately.
+
+```sh
+node crispemu.js lab --cpu cpm64k --system cpm22-64k.bin --prompt --input DIR --input LAB
+```
+
+Each prompt request runs at most 500,000 steps in chunks of 10,000,
+checking for a line ending at the drive A prompt. Interactive programs
+that wait at another prompt can use ordinary Run and Step.
 
 ## Countdown
 
@@ -239,6 +292,12 @@ additional 6809 and wired x86 modules. The script compares the pinned
 Git objects without modifying the checkout. It reuses 16 identical modules
 from the PC package. The optional `--write` flag refreshes the projection.
 Review the changes, notices and pinned engine inventory before shipping.
+
+Check adapter provenance with
+`python3 tools/check-adapters.py /path/to/cw-board /path/to/crispwright /path/to/gui/node_modules --esp32sim /path/to/esp32sim`.
+It compares the local supplier revisions and dependencies without installing
+or executing them. The PC package includes the missing compactflash.js
+dependency of z80-machine.js from the same cw-board revision.
 
 ## Builds and tests
 
