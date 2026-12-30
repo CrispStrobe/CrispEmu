@@ -4,7 +4,9 @@ import {RL02_BYTES, rl02Demo} from './pdp11.js'
 import {CPM_DISK_SIZE} from './engines/computers/cpm-system.js'
 import {open, writeFile} from 'node:fs/promises'
 import {Worker, workerData, parentPort} from 'node:worker_threads'
-import {inputPrompt, imageLimit, profiles, createLab} from './lab.js'
+import {hexFileLimit} from './intel-hex.js'
+import {ESP32_ROM_LIMIT} from './esp32.js'
+import {loadIntelHex, inputPrompt, imageLimit, profiles, createLab} from './lab.js'
 import {parseBytes} from './trace.js'
 
 async function read(path, maxBytes = 65536) {
@@ -26,31 +28,42 @@ async function read(path, maxBytes = 65536) {
 async function main() {
   const {values, positionals} = parseArgs({allowPositionals: true, options: {
     cpu: {type: 'string', default: 'i8085'}, steps: {type: 'string', default: '100'},
+    ihex: {type: 'string'}, boot: {type: 'boolean'}, flash: {type: 'boolean'}, rom: {type: 'string'},
     firmware: {type: 'boolean'}, watch: {type: 'string'}, disk: {type: 'string'}, 'save-disk': {type: 'string'},
     prompt: {type: 'boolean'}, system: {type: 'string'}, break: {type: 'string'}, memory: {type: 'string'}, history: {type: 'boolean'}, uncached: {type: 'boolean'},
     phase: {type: 'boolean'}, disconnect: {type: 'boolean'}, solver: {type: 'string'}, hold: {type: 'string'},
     listing: {type: 'string'}, input: {type: 'string', multiple: true}, hex: {type: 'string'}, help: {type: 'boolean'}
   }})
   if (values.help) {
-    console.log('crispemu lab [--cpu ID] [--steps 1-10000] [--break HEX,...] [--watch HEX] [--memory HEX] [--history] [--uncached] [--system CCPBDOS.bin] [--disk drive.dsk|rl02.img] [--firmware] [--save-disk new.dsk] [--prompt] [--input VALUE]... [--solver compiled|reference] [--phase] [--disconnect] [--hold TICKS] [--listing FILE | --hex "bytes" | binary]\n' + Object.keys(profiles).join(' '))
+    console.log('crispemu lab [--cpu ID] [--steps 1-10000] [--break HEX,...] [--watch HEX] [--memory HEX] [--history] [--uncached] [--system CCPBDOS.bin] [--disk drive.dsk|rl02.img] [--boot] [--firmware | --flash [--rom reset.elf]] [--save-disk new.dsk] [--prompt] [--input VALUE]... [--solver compiled|reference] [--phase] [--disconnect] [--hold TICKS] [--ihex FILE | --listing FILE | --hex "bytes" | binary]\n' + Object.keys(profiles).join(' '))
     return
   }
   const id = values.cpu.toLowerCase()
   if (!Object.hasOwn(profiles, id)) throw Error('Unknown processor. Try lab --help')
-  if (positionals.length + Number(values.hex !== undefined) + Number(values.listing !== undefined) > 1) throw Error('Choose one program')
+  const programs = positionals.length + [values.hex, values.listing, values.ihex].filter(v => v !== undefined).length
+  if (programs > 1) throw Error('Choose one program')
   const pdpDisk = id === 'pdp11' && Boolean(values.disk)
-  if (values.firmware && !positionals.length) throw Error('Supply an ESP32 firmware file')
-  const maxBytes = imageLimit(id, values.firmware)
+  if (values.boot && (!pdpDisk || programs)) throw Error('Use --boot with a PDP-11 disk and no program')
+  if (values.rom !== undefined && !values.flash) throw Error('--rom requires --flash')
+  if (values.flash && values.firmware) throw Error('Choose --flash or --firmware')
+  const firmware = values.flash || values.firmware
+  if (firmware && !positionals.length) throw Error('Supply an ESP32 firmware file')
+  const maxBytes = imageLimit(id, firmware, values.flash)
   if (pdpDisk && values['save-disk']) throw Error('RL02 media are read-only')
-  if (values.disk && !pdpDisk && (positionals.length || values.hex !== undefined || values.listing !== undefined))
+  if (values.disk && !pdpDisk && programs)
     throw Error('Mount a saved disk or provide a new program, not both')
   if (values['save-disk'] && !values.system && !values.disk) throw Error('No CP/M disk mounted')
-  const bytes = values.listing !== undefined ?
-    new TextDecoder('utf-8', {fatal: true}).decode(await read(values.listing)) :
-    positionals.length ? await read(positionals[0], maxBytes) : parseBytes(values.hex ?? (pdpDisk ? rl02Demo : profiles[id][1]), maxBytes)
+  const text = async (path, limit) => new TextDecoder('utf-8', {fatal: true}).decode(await read(path, limit))
+  let bytes
+  if (values.ihex !== undefined) bytes = loadIntelHex(id, await text(values.ihex, hexFileLimit))
+  else if (values.listing !== undefined) bytes = await text(values.listing)
+  else if (positionals.length) bytes = await read(positionals[0], maxBytes)
+  else if (!values.boot) bytes = parseBytes(values.hex ?? (pdpDisk ? rl02Demo : profiles[id][1]), maxBytes)
   const {phase, disconnect, solver, hold} = values
   const debug = {watch: values.watch, breakpoint: values.break, memory: values.memory, history: values.history}
-  const options = {firmware: values.firmware, diskImage: values.disk ? await read(values.disk, pdpDisk ? RL02_BYTES : CPM_DISK_SIZE) : undefined,
+  const options = {firmware, flash: values.flash, boot: values.boot,
+    rom: values.rom !== undefined ? await read(values.rom, ESP32_ROM_LIMIT) : undefined,
+    diskImage: values.disk ? await read(values.disk, pdpDisk ? RL02_BYTES : CPM_DISK_SIZE) : undefined,
     system: values.system ? await read(values.system, 5683) : undefined, decodeCache: !values.uncached, phase, disconnect, solver, hold: hold == null ? undefined : Number(hold)}
   const worker = new Worker(new URL(import.meta.url), {workerData: {id, bytes, options, debug, saveDisk: Boolean(values['save-disk']), prompt: values.prompt, inputs: values.input || [], limit: Number(values.steps)}})
   const timeout = setTimeout(() => {

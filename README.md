@@ -8,7 +8,7 @@ Try **Instruction trace → Run** twice, then select step 2. RAM at $4000 goes b
 
 ## Downloads
 
-[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.8.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.8.0)
+[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.9.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.9.0)
 
 The portable ZIP needs Node for the CLI or a local web server for the GUI. The Mac preview bundles Node. From its extracted directory, run `./crispemu gui` or `./crispemu countdown 8`. It is a terminal launcher with a browser interface and is unsigned. Use the source or portable build if macOS blocks it.
 
@@ -99,6 +99,10 @@ node crispemu.js lab --cpu pdp11
 node crispemu.js lab --cpu pdp11 --disk rl02.img
 node crispemu.js lab --cpu esp32c3 --firmware app.bin
 node crispemu.js lab --cpu esp32 --firmware reset.elf
+node crispemu.js lab --cpu esp32c3 --flash combined.bin
+node crispemu.js lab --cpu esp32 --flash --rom reset.elf combined.bin
+node crispemu.js lab --cpu pdp11 --disk rl02.img --boot
+node crispemu.js lab --cpu atmega2560 --ihex program.hex
 node crispemu.js lab --cpu i8085 --hex 'DB 01 D3 02 76' --input IN01=2A
 node crispemu.js lab --cpu cdp1802 --hex '34 03 00 7B 00' --input EF1=1
 ```
@@ -112,8 +116,13 @@ Use the dedicated firmware picker or `--firmware` for direct image entry.
 Classic ESP32 expects a little-endian Xtensa ELF32 ROM containing the reset
 entry. C3, C5, C6, P4 and S3 take an ESP application BIN for the selected
 chip. Appended SHA-256 checks require localhost or HTTPS in the browser.
-Full flash dumps, signed trailers, framework startup and bootloader services
-are outside this route. Raw binaries still use **Open binary**. The API
+For combined flash dumps, use **Combined flash BIN** or `--flash` (up to
+16 MiB). Without a ROM, the five newer models start the application at
+offset 0x10000. Direct boot does not select OTA partitions or process signed
+trailers. For hardware reset entry, attach a matching **Reset ROM ELF**
+(up to 4 MiB) after mounting flash. Classic ESP32 requires it. These files
+come from you. The simulator supplies no vendor ROM services. The API
+uses `{firmware: true, flash: true, rom}` with optional ROM bytes. Raw binaries still use **Open binary**. The API
 accepts `{firmware: true}`. Unload returns to the previous raw code.
 
 8085 accepts hex input ports 00–FF (`IN01=2A`) and interrupts `TRAP`,
@@ -121,6 +130,12 @@ accepts `{firmware: true}`. Unload returns to the previous raw code.
 CDP1802 accepts ports 1–7, switch levels (`EF1=1` through `EF4=1`) and
 `DMA=2A` to write a byte at R0, increment R0 and wake IDL. Use Reset to
 initialize the input field before the first instruction.
+
+Choose **Intel HEX** or `--ihex` on all 19 AVR, 8051, 8052 and STC
+profiles. Import validates checksums, byte addresses, extended linear and
+segment records, overlap and EOF. Sparse gaps are filled with FF. Nonzero
+start records are rejected because execution starts at reset. To import in
+a host, pass `loadIntelHex(id, text)` from lab.js to `createLab`.
 
 ATmega accepts a decimal byte with `RX=65` on its first USART or
 `RX3=65` on USART3 where present. The model supports one outgoing frame
@@ -137,7 +152,12 @@ or the API option `diskImage`. The built-in disk program clears the volume
 check, reads sector zero via RL11 DMA into octal 02000 and copies the first
 little-endian word into R0 and RAM 0500. You can also supply your own
 program alongside the disk. Media stay read-only across checkpoint restores.
-This exercises the controller without booting an operating system.
+Select **Boot RL0** after mounting a bootable disk, or add `--boot` without
+a program. The API uses `createLab('pdp11', null, {diskImage, boot: true})`.
+Step from SIMH’s bootstrap at octal 02002 or break at PC 0 to inspect the
+handoff after the first four sectors load. The debugger file view shows the
+original disk bytes. A synthetic boot sector is tested. Full OS startup
+and writable system disks remain unqualified.
 
 For repeated bounded execution use `session.advance(1000)` to return the
 stop reason and `session.snapshot()` when the host needs updated state.

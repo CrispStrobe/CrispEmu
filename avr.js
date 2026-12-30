@@ -40,6 +40,11 @@ function interruptPort(gpio, letter, chip) {
   // INT4..7 on PE4..7, of which only INT6 exists on U4.
   const port = {...config, pinChange: undefined, externalInterrupts: []}
   if (letter === 'B') port.pinChange = {...gpio.PCINT0, pinChangeInterrupt: 18}
+  // DS40002211A §14: PE0 is PCINT8. On 100-pin parts PJ0..6
+  // complete that same group, and PK0..7 form the third group.
+  if (!chip.u4 && letter === 'E') port.pinChange = {...gpio.PCINT1, pinChangeInterrupt: 20, mask: 1}
+  if (letter === 'J') port.pinChange = {...gpio.PCINT1, pinChangeInterrupt: 20, mask: 0x7f, offset: 1}
+  if (letter === 'K') port.pinChange = {...gpio.PCINT2, pinChangeInterrupt: 22}
   const indices = letter === 'D' ? [0, 1, 2, 3] :
     letter === 'E' ? (chip.u4 ? [6] : [4, 5, 6, 7]) : []
   for (const index of indices) {
@@ -47,6 +52,35 @@ function interruptPort(gpio, letter, chip) {
       EICR: index < 4 ? 0x69 : 0x6a, iscOffset: (index % 4) * 2}
   }
   return port
+}
+
+function attachPinChanges(cpu, gpio, addresses) {
+  const {PCICR, PCIFR} = gpio.PCINT0
+  const groups = new Map()
+  let enables = 0
+  for (const port of cpu.gpioPorts) {
+    if (!port.PCINT) continue
+    const {PCIE, PCMSK} = port.portConfig.pinChange
+    // A group shared between ports has one interrupt vector and enable.
+    groups.set(PCIE, port.PCINT)
+    enables |= port.PCINT.enableMask
+    addresses['pcmsk' + PCIE] = PCMSK
+    // AVR8js also updates interrupt enables on PCMSK writes. Only PCICR
+    // controls dispatch. A mask change must leave pending flags alone.
+    delete cpu.writeHooks[PCMSK]
+  }
+  Object.assign(addresses, {pcicr: PCICR, pcifr: PCIFR, eimsk: gpio.INT0.EIMSK, eifr: gpio.INT0.EIFR})
+  cpu.writeHooks[PCICR] = value => {
+    cpu.data[PCICR] = value & enables
+    for (const source of groups.values()) cpu.updateInterruptEnable(source, value)
+    return true
+  }
+  // SBI and CBI affect just the addressed bit even in write-one-to-clear
+  // registers. Do not feed the other bits read by the core back as writes.
+  for (const address of [PCIFR, gpio.INT0.EIFR]) {
+    const write = cpu.writeHooks[address]
+    cpu.writeHooks[address] = (value, old, addr, mask) => write(value & mask)
+  }
 }
 
 // Timer numbers, registers and vector numbers follow avr-libc iomxx0_1
@@ -106,8 +140,8 @@ async function attachTimers(cpu, chip, gpio, addresses) {
     cpu.writeHooks[config.TIMSK] = value => {
       for (const source of sources) cpu.updateInterruptEnable(source, value)
     }
-    cpu.writeHooks[config.TIFR] = value => {
-      for (const source of sources) cpu.clearInterruptByFlag(source, value)
+    cpu.writeHooks[config.TIFR] = (value, old, addr, mask) => {
+      for (const source of sources) cpu.clearInterruptByFlag(source, value & mask)
       return true
     }
     return timer
@@ -194,8 +228,6 @@ export async function createAvr(id, bytes, emit, options) {
     const {PIN, DDR, PORT} = config
     const port = new gpio.AVRIOPort(cpu, config)
     inputs[letter] = port
-    // PCMSK selects individual pins. PCICR enables each interrupt group.
-    if (config.pinChange) delete cpu.writeHooks[config.pinChange.PCMSK]
     port.addListener((value, previous) => {
       if (value !== previous) emit('PORT' + letter, value)
     })
@@ -208,11 +240,7 @@ export async function createAvr(id, bytes, emit, options) {
   }
   const serial = await attachSerial(cpu, chip, addresses, emit)
   const timers = await attachTimers(cpu, chip, gpio, addresses)
-  const {PCICR, PCIFR} = gpio.PCINT0
-  Object.assign(addresses, {pcicr: PCICR, pcifr: PCIFR, eimsk: gpio.INT0.EIMSK, eifr: gpio.INT0.EIFR})
-  cpu.writeHooks[PCICR] = value => {
-    for (const port of cpu.gpioPorts) if (port.PCINT) cpu.updateInterruptEnable(port.PCINT, value)
-  }
+  attachPinChanges(cpu, gpio, addresses)
   return {
     pc: () => cpu.pc, memory: () => cpu.data,
     input(value) {

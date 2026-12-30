@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 const batchSize = 256
 const entry = 0o1000
+const bootstrap = 0o2002
 export const RL02_BYTES = 10 * 1024 * 1024
 // RL11 on the 18-bit Unibus, octal 174400–174406. Clear volume check
 // with GET STATUS and poll ready. Read 128 words from sector 0 into
@@ -17,17 +18,25 @@ export const pdp11Profiles = {
 
 // SIMH resets the processor on each callMain. Preserve the full machine in
 // its native SAVE format, restoring into a fresh instance at each refill.
-async function capture(count, bytes, checkpoint, disk) {
+async function capture(count, bytes, checkpoint, disk, boot = false) {
   const {default: create} = await import('./engines/pdp11/pdp11.mjs')
   const commands = ['set cpu 11/45']
   if (disk) commands.push('set cpu u18', 'set rl0 rl02,noautosize')
   if (checkpoint) commands.push('restore /previous.sav')
   else {
     if (disk) commands.push('attach -r rl0 /rl02.dsk')
-    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length)
-    for (let i = 0; i < bytes.length; i += 2)
-      commands.push('deposit ' + (entry + i).toString(8) + ' ' + view.getUint16(i, true).toString(8))
-    commands.push('deposit pc 1000')
+    if (boot) {
+      // BOOT starts execution. Stop at SIMH's own RL11 bootstrap before
+      // its first instruction so that the lab can step the loader too.
+      // Bound the command independently of the breakpoint.
+      commands.push('break ' + bootstrap.toString(8), 'set runlimit 100', 'boot rl0',
+        'set norunlimit', 'nobreak all')
+    } else {
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length)
+      for (let i = 0; i < bytes.length; i += 2)
+        commands.push('deposit ' + (entry + i).toString(8) + ' ' + view.getUint16(i, true).toString(8))
+      commands.push('deposit pc 1000')
+    }
   }
   if (disk) commands.push('show rl0')
   const examine = (disk ? 'examine rl rlcs,rlba,rlda,rlmp\n' : '') + 'examine r0,r1,r2,r3,r4,r5,sp,pc,psw,500'
@@ -66,12 +75,16 @@ async function capture(count, bytes, checkpoint, disk) {
       continue
     }
     if (Object.keys(registers).length !== (disk ? 13 : 9) || (frames.length && !status)) throw Error('Incomplete SIMH register trace')
+    if (!frames.length && boot) {
+      if (status !== 'Breakpoint' || registers.pc !== bootstrap) throw Error('SIMH missed the RL02 bootstrap entry')
+      status = undefined
+    }
     frames.push({registers, status, instruction, ram: value})
     if (status && status !== 'Step expired') break
     registers = {}
     status = instruction = undefined
   }
-  if (frames.length < 2 || (!checkpoint && frames[0].registers.pc !== entry))
+  if (frames.length < 2 || (!checkpoint && !boot && frames[0].registers.pc !== entry))
     throw Error('SIMH failed to start the PDP-11 trace')
   if (frames.at(-1).status !== 'Step expired') return {frames}
   if (frames.length !== count + 1) throw Error('Incomplete SIMH batch')
@@ -80,17 +93,20 @@ async function capture(count, bytes, checkpoint, disk) {
 
 export async function createPdp11(id, bytes, emit, options = {}) {
   if (id !== 'pdp11') throw Error('Unknown PDP-11 processor')
-  if (!bytes.length || bytes.length > 8192 || bytes.length % 2) throw Error('Choose complete PDP-11 words up to 8192 bytes')
-  const {diskImage} = options
+  const {diskImage, boot = false} = options
+  if (boot && !diskImage) throw Error('Boot requires an RL02 disk image')
+  if (!boot && (!bytes.length || bytes.length > 8192 || bytes.length % 2)) throw Error('Choose complete PDP-11 words up to 8192 bytes')
   if (diskImage !== undefined && (!(diskImage instanceof Uint8Array) || diskImage.length !== RL02_BYTES))
     throw Error('Expected a ' + RL02_BYTES + ' byte raw RL02 disk image')
   const disk = diskImage && Uint8Array.from(diskImage)
-  let {frames, save} = await capture(batchSize, bytes, null, disk)
+  let {frames, save} = await capture(batchSize, bytes, null, disk, boot)
   let index = 0, offset = 0
   return {
+    // During disk boot the original image is RL0, not an empty program.
+    fileImage: boot ? disk : undefined,
     pc: () => frames[index].registers.pc,
     decode: () => frames[index].instruction ?? '',
-    read: () => ({registers: {...frames[index].registers}, ram0500: frames[index].ram,
+    read: () => ({registers: {...frames[index].registers}, ram0500: frames[index].ram, ...(boot && {boot: 'rl0'}),
       bufferedUntil: offset + frames.length - 1}),
     needsBatch: () => index === frames.length - 1 && Boolean(save),
     async prepareRun(limit) {

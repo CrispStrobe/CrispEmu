@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 // Optional DOM integration probe. Pass an extracted portable directory.
 // Supply jsdom externally. No browser startup, network, or npm install.
-import {c3App} from './esp-app-fixture.mjs'
+import {intelHex} from '../intel-hex.js'
+import {c3App, c3Flash, testRom} from './esp-app-fixture.mjs'
 import {createRequire} from 'node:module'
 import {resolve, join} from 'node:path'
 import {pathToFileURL} from 'node:url'
@@ -115,7 +116,7 @@ for (const o of Array.from($('cpu').options)) {
   const data=pdp?new Uint8Array(10485760):c3App()
   if(pdp) data.set([42,0])
   const original=$('bytes').value
-  const mount=async image=>$('extra-file').onchange({target:{files:[{
+  const mount=async (image,id='extra-file')=>$(id).onchange({target:{files:[{
     name:'example',size:image.byteLength,arrayBuffer:async()=>image.buffer
   }]}})
   await mount(data)
@@ -127,9 +128,47 @@ for (const o of Array.from($('cpu').options)) {
   await mount(new Uint8Array(0))
   assert.ok($('error').textContent)
   assert.equal($('status').value,state)
+  if(pdp){
+   data.set([0xc0,0x15,0x34,0x12,0x1f,0x10,0x40,1,0,0])
+   await mount(data)
+   $('boot').checked=true
+   $('boot').onchange()
+   assert.equal($('file').disabled,true)
+   $('memory').value='0'
+   await click('run')
+   assert.match($('status').value,/Boot · RL0/)
+   assert.match($('events').textContent,/RAM 0500  \$1234/)
+   assert.match($('inspection').textContent,/file .*C0 15 34 12/)
+  } else {
+   await mount(c3Flash(),'flash')
+   assert.equal($('rom-label').hidden,false)
+   await click('run')
+   assert.match($('status').value,/esp-flash · app/)
+   assert.match($('events').textContent,/UART0  \$A5/)
+   await mount(testRom('esp32c3',0x40000000,243),'rom')
+   await click('run')
+   assert.match($('status').value,/esp-flash · rom/)
+   assert.match($('events').textContent,/UART0  \$2A/)
+  }
   $('eject').click()
+  assert.equal($('boot-label').hidden,true)
+  assert.equal($('rom-label').hidden,true)
   assert.equal($('file').disabled,false)
   assert.equal($('bytes').value,original)
+ }
+ if(o.value==='atmega328p'){
+  const program=Uint8Array.of(15,239,4,185,9,226,5,185,255,207)
+  const open=source=>$('ihex').onchange({target:{files:[{
+   size:source.length,arrayBuffer:async()=>new TextEncoder().encode(source).buffer
+  }]}})
+  await open(intelHex(program))
+  await click('run')
+  assert.match($('events').textContent,/PORTB  \$29/)
+  const state=$('status').value
+  await open(':0000000100')
+  assert.match($('error').textContent,/checksum/)
+  assert.equal($('status').value,state)
+  assert.match($('bytes').value,/09 E2/)
  }
  console.log(o.value)
 }

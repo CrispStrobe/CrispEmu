@@ -24,7 +24,9 @@ boundaries. Interrupt latency and simultaneous event ordering are approximate.
 Timer input capture and asynchronous operation are outside the model.
 16U4 and 32U4 expose timers 0, 1 and 3, INT0–3 and INT6. High-speed
 Timer4 is absent. 640, 1280, 1281, 2560 and 2561 expose timers 0–5
-and INT0–7. Both families implement PORTB pin-change interrupts only.
+and INT0–7. The U4 and large Mega parts support PORTB pin-change interrupts.
+The large Mega parts also support PE0. On 640, 1280 and 2560 this extends
+to PJ0–6 and PK0–7. See Microchip DS40002211A, sections 14 and 15.
 All profiles service due clock events before choosing an interrupt vector,
 allow one instruction after SEI and RETI, and account for four interrupt
 entry cycles (five for three-byte return addresses).

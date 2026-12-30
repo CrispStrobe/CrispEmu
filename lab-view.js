@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 import {RL02_BYTES, rl02Demo} from './pdp11.js'
 import {CPM_DISK_SIZE} from './engines/computers/cpm-system.js'
-import {inputPrompt, imageLimit, profiles} from './lab.js'
+import {hexFileLimit} from './intel-hex.js'
+import {ESP32_ROM_LIMIT} from './esp32.js'
+import {loadIntelHex, acceptsIntelHex, inputPrompt, imageLimit, profiles} from './lab.js'
 import {isWired} from './boards.js'
 import {listings} from './trainers.js'
 import {parseBytes} from './trace.js'
@@ -9,7 +11,7 @@ import {parseBytes} from './trace.js'
 const get = id => document.getElementById(id)
 const cpu = get('cpu'), bytes = get('bytes')
 const hex = n => n.toString(16).toUpperCase().padStart(2, '0')
-let system, diskImage, extra, worker, timer, version = 0
+let system, diskImage, extra, flash, rom, worker, timer, version = 0
 function busy(on) {
   get('reply').hidden = true
   get('step').disabled = get('run').disabled = on
@@ -94,7 +96,8 @@ function show(state) {
     ).join('\n') || 'No completed transfers'
     bus.scrollTop = bus.scrollHeight
   }
-  if (state.firmware) stats.push(state.firmware.format + ' · entry $' + hex(state.firmware.entry))
+  if (state.boot) stats.push('Boot · ' + state.boot.toUpperCase())
+  if (state.firmware) stats.push(state.firmware.format + (state.firmware.boot ? ' · ' + state.firmware.boot : '') + ' · entry $' + hex(state.firmware.entry))
   if (state.bufferedUntil != null) stats.push('Buffered to step ' + state.bufferedUntil)
   if (state.cycles != null) stats.push(state.cycles + ' cycles')
   if (state.retired != null) stats.push(state.retired + ' retired')
@@ -128,8 +131,12 @@ function execute(limit, input, prompt = false) {
         disconnect: get('disconnect').checked, hold: get('hold').valueAsNumber
       }
       const firmware = extra && cpu.value.startsWith('esp32')
-      if (extra) message.options = firmware ? {firmware: true} : {diskImage: extra}
-      message.bytes = firmware ? extra : diskImage ? parseBytes(profiles.cpm64k[1]) : listings[cpu.value] ? bytes.value : parseBytes(bytes.value, imageLimit(cpu.value))
+      const boot = cpu.value === 'pdp11' && get('boot').checked
+      if (extra) message.options = firmware ? {firmware: true, flash, rom} : {diskImage: extra, boot}
+      if (boot) message.bytes = null
+      else if (firmware) message.bytes = extra
+      else if (diskImage) message.bytes = parseBytes(profiles.cpm64k[1])
+      else message.bytes = listings[cpu.value] ? bytes.value : parseBytes(bytes.value, imageLimit(cpu.value))
       const active = worker = new Worker(new URL('./lab-worker.js', import.meta.url))
       active.onmessage = event => { if (worker === active) show(event.data) }
       active.onerror = event => { if (worker === active) fail(event.message || 'Worker failed') }
@@ -148,7 +155,10 @@ function example() {
   get('history').disabled = get('breakpoint').disabled = cpu.value.startsWith('esp32')
   get('memory').disabled = Boolean(listings[cpu.value])
   get('prompt-run').hidden = true
-  extra = diskImage = system = undefined
+  resetExtra()
+  diskImage = system = undefined
+  get('flash-label').hidden = !cpu.value.startsWith('esp32')
+  get('ihex-label').hidden = !acceptsIntelHex(cpu.value)
   get('extra-media').hidden = cpu.value !== 'pdp11' && !cpu.value.startsWith('esp32')
   get('extra-label').textContent = cpu.value === 'pdp11' ? 'Read-only RL02 disk' :
     cpu.value === 'esp32' ? 'Xtensa ROM ELF' : 'ESP application BIN'
@@ -211,16 +221,29 @@ for (const name of ['system', 'disk']) get(name).onchange = async event => {
     if (ticket === version) get('error').textContent = error.message
   }
 }
+function resetExtra() {
+  extra = rom = undefined
+  flash = get('boot').checked = false
+  get('rom-label').hidden = get('boot-label').hidden = true
+}
+function updateBoot() {
+  const boot = get('boot').checked
+  bytes.parentElement.hidden = get('file').disabled = boot
+  get('hint').textContent = boot ? 'Boot RL0 from sector zero. Uncheck to resume using the editor.' :
+    'RL0 mounted. The disk example reads sector zero and copies its first word to R0 and RAM 0500.'
+  clear()
+}
+get('boot').onchange = updateBoot
 get('eject').onclick = () => {
   if (cpu.value === 'pdp11' && bytes.value === rl02Demo) bytes.value = profiles.pdp11[1]
-  extra = undefined
+  resetExtra()
   bytes.parentElement.hidden = get('file').disabled = false
   get('eject').hidden = true
   get('extra-status').textContent = ''
   get('hint').textContent = profiles[cpu.value][2]
   clear()
 }
-get('extra-file').onchange = async event => {
+for (const name of ['extra-file', 'flash', 'rom']) get(name).onchange = async event => {
   const [file] = event.target.files
   event.target.value = ''
   if (!file) return
@@ -228,36 +251,53 @@ get('extra-file').onchange = async event => {
   const pdp = cpu.value === 'pdp11'
   try {
     if (pdp && file.size !== RL02_BYTES) throw Error('Expected a ' + RL02_BYTES + ' byte RL02 image')
-    if (!pdp && (!file.size || file.size > imageLimit(cpu.value, true))) throw Error('Invalid firmware size')
+    if (!pdp) {
+      const max = name === 'rom' ? ESP32_ROM_LIMIT : imageLimit(cpu.value, true, name === 'flash')
+      if (!file.size || file.size > max) throw Error('Expected 1–' + max + ' bytes')
+    }
     const data = new Uint8Array(await file.arrayBuffer())
     if (ticket !== version) return
     if (data.length !== file.size) throw Error('Incomplete file')
+    if (name === 'rom') {
+      if (!flash) throw Error('Select a combined flash image first')
+      rom = data
+      get('hint').textContent = 'Boot via ' + file.name + ' with the selected flash image.'
+      clear()
+      return
+    }
+    resetExtra()
     extra = data
+    flash = name === 'flash'
+    get('rom-label').hidden = !flash
+    get('boot-label').hidden = !pdp
     if (pdp && bytes.value === profiles.pdp11[1]) bytes.value = rl02Demo
     bytes.parentElement.hidden = get('file').disabled = !pdp
     get('extra-status').textContent = file.name
     get('eject').hidden = false
-    get('hint').textContent = pdp ? 'RL0 mounted. The disk example reads sector zero and copies its first word to R0 and RAM 0500.' :
-      'Direct firmware entry without vendor ROM services. Unload to restore your raw code.'
+    if (pdp) return updateBoot()
+    get('hint').textContent = !flash ? 'Direct firmware entry without vendor ROM services. Unload to restore your raw code.' :
+      cpu.value === 'esp32' ? 'Select a reset ROM ELF to start classic ESP32 flash.' :
+        'Run the application at offset $10000 or select a reset ROM ELF.'
     clear()
   } catch (error) {
     if (ticket === version) get('error').textContent = error.message
   }
 }
-get('file').onchange = async event => {
+for (const name of ['file', 'ihex']) get(name).onchange = async event => {
   const [file] = event.target.files
   event.target.value = ''
   if (!file) return
-  clear('Reading…')
-  const ticket = version
+  const ticket = ++version
   try {
-    if (!file.size || file.size > imageLimit(cpu.value)) throw Error('Choose a file of 1–' + imageLimit(cpu.value) + ' bytes')
-    const data = new Uint8Array(await file.arrayBuffer())
+    const limit = name === 'ihex' ? hexFileLimit : imageLimit(cpu.value)
+    if (!file.size || file.size > limit) throw Error('Choose a file of 1–' + limit + ' bytes')
+    let data = new Uint8Array(await file.arrayBuffer())
     if (ticket !== version) return
     if (data.length !== file.size) throw Error('Incomplete read')
+    if (name === 'ihex') data = loadIntelHex(cpu.value, new TextDecoder('utf-8', {fatal: true}).decode(data))
     bytes.value = listings[cpu.value] ? new TextDecoder('utf-8', {fatal: true}).decode(data) : Array.from(data, hex).join(' ')
     clear()
-  } catch (error) { if (ticket === version) fail(error.message) }
+  } catch (error) { if (ticket === version) get('error').textContent = error.message }
 }
 window.addEventListener('pagehide', () => clear())
 example()

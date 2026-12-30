@@ -306,3 +306,108 @@ test('large Mega PCINT0 uses the PORTB mask and vector 9', async () => {
   cpu.step()
   assert.equal(cpu.read().registers.pc, 18)
 })
+
+// LDI r16, value / STS address, r16
+function writeRegister(address, value) {
+  return [value & 15, 0xe0 | (value >> 4), 0, 0x93, address & 255, address >> 8]
+}
+
+for (const id of ['atmega640', 'atmega1280', 'atmega1281', 'atmega2560', 'atmega2561']) {
+  test(id + ' routes PE0 to PCINT1 and exposes only available groups', async () => {
+    const bytes = Uint8Array.of(...writeRegister(0x6c, 1), ...writeRegister(0x68, 255), 0x78, 0x94, 0xff, 0xcf)
+    const cpu = await createAvr(id, bytes)
+    for (let i = 0; i < 5; i++) cpu.step()
+    const {registers} = cpu.read()
+    const hasK = !id.endsWith('1')
+    assert.equal(registers.pcicr, hasK ? 7 : 3)
+    assert.equal(registers.pcmsk1, 1)
+    assert.equal(registers.pcmsk2, hasK ? 0 : undefined)
+    cpu.input('PE1=1')
+    if (hasK) cpu.input('PJ0=1') // PCINT9 needs mask bit 1.
+    assert.equal(cpu.read().registers.pcifr, 0)
+    cpu.input('PE0=1')
+    assert.equal(cpu.read().registers.pcifr, 2)
+    cpu.step()
+    assert.equal(cpu.read().registers.pc, 20)
+    assert.equal(cpu.read().registers.pcifr, 0)
+  })
+}
+
+for (const id of ['atmega640', 'atmega1280', 'atmega2560']) {
+  test(id + ' shares PCINT1 across ports and services it before PCINT2', async () => {
+    const bytes = new Uint8Array(48)
+    bytes.set([...writeRegister(0x6c, 0x83), ...writeRegister(0x6d, 0x81),
+      ...writeRegister(0x68, 6), 0x78, 0x94, 0xff, 0xcf])
+    bytes.set([0x18, 0x95], 40) // RETI
+    const cpu = await createAvr(id, bytes)
+    for (let i = 0; i < 7; i++) cpu.step()
+    for (const pin of ['PJ7', 'PJ1', 'PK1']) cpu.input(pin + '=1')
+    assert.equal(cpu.read().registers.pcifr, 0)
+    cpu.input('PK7=1')
+    assert.equal(cpu.read().registers.pcifr, 4)
+    cpu.input('PJ6=1')
+    cpu.input('PE0=1')
+    assert.equal(cpu.read().registers.pcifr, 6)
+    cpu.step()
+    assert.equal(cpu.read().registers.pc, 20)
+    assert.equal(cpu.read().registers.pcifr, 4)
+    cpu.step()
+    cpu.step()
+    assert.equal(cpu.read().registers.pc, 22)
+    assert.equal(cpu.read().registers.pcifr, 0)
+    cpu.input('PJ0=1')
+    assert.equal(cpu.read().registers.pcifr, 2)
+    cpu.input('PK0=1')
+    assert.equal(cpu.read().registers.pcifr, 6)
+  })
+}
+
+test('clearing one PCIFR bit preserves other pending groups and their queued vectors', async () => {
+  const bytes = Uint8Array.of(...writeRegister(0x6c, 1), ...writeRegister(0x6d, 1),
+    ...writeRegister(0x68, 6), 0xd9, 0x98, 0xd9, 0x9a, 0x78, 0x94, 0xff, 0xcf)
+  const cpu = await createAvr('atmega2560', bytes)
+  for (let i = 0; i < 6; i++) cpu.step()
+  cpu.input('PE0=1')
+  cpu.input('PK0=1')
+  cpu.step() // CBI PCIFR,1 writes zero to the selected flag.
+  assert.equal(cpu.read().registers.pcifr, 6)
+  cpu.step() // SBI PCIFR,1 clears only PCIF1.
+  assert.equal(cpu.read().registers.pcifr, 4)
+  cpu.step()
+  cpu.step()
+  assert.equal(cpu.read().registers.pc, 22)
+})
+
+test('PCMSK changes do not discard an edge pending before PCICR enable', async () => {
+  const bytes = Uint8Array.of(...writeRegister(0x6c, 2), ...writeRegister(0x6c, 0),
+    ...writeRegister(0x68, 2), 0x78, 0x94, 0xff, 0xcf)
+  const cpu = await createAvr('atmega1280', bytes)
+  cpu.input('PJ0=1')
+  cpu.step()
+  cpu.step()
+  cpu.input('PJ0=0')
+  for (let i = 0; i < 6; i++) cpu.step()
+  assert.equal(cpu.read().registers.pc, 20)
+  assert.equal(cpu.read().registers.pcmsk1, 0)
+})
+
+test('SBI on EIFR preserves an unrelated external interrupt', async () => {
+  const bytes = Uint8Array.of(...writeRegister(0x69, 15), ...writeRegister(0x3d, 3), 0xe0, 0x9a)
+  const cpu = await createAvr('atmega2560', bytes)
+  for (let i = 0; i < 4; i++) cpu.step()
+  cpu.input('PD0=1')
+  cpu.input('PD1=1')
+  assert.equal(cpu.read().registers.eifr, 3)
+  cpu.step() // SBI EIFR,0
+  assert.equal(cpu.read().registers.eifr, 2)
+})
+
+test('SBI on TIFR0 clears only compare A when both channels match', async () => {
+  const bytes = Uint8Array.of(...writeRegister(0x47, 2), ...writeRegister(0x48, 2),
+    ...writeRegister(0x45, 1), 0, 0, 0, 0, 0xa9, 0x9a)
+  const cpu = await createAvr('atmega328p', bytes)
+  for (let i = 0; i < 8; i++) cpu.step()
+  assert.equal(cpu.read().registers.tifr0, 6)
+  cpu.step() // SBI TIFR0,1
+  assert.equal(cpu.read().registers.tifr0, 4)
+})

@@ -68,3 +68,29 @@ test('RL02 rejects truncated media before starting SIMH', async () => {
   await assert.rejects(createPdp11('pdp11', parseBytes(rl02Demo), assert.fail,
     {diskImage: new Uint8Array(256)}), /10485760.*RL02/)
 })
+
+test('RL02 boot steps SIMH’s bootstrap and runs the disk program at zero', async () => {
+  const diskImage = new Uint8Array(RL02_BYTES)
+  // MOV #1234,R0 / MOV R0,@#500 / HALT
+  diskImage.set(parseBytes('C0 15 34 12 1F 10 40 01 00 00'))
+  const writes = []
+  const cpu = await createPdp11('pdp11', parseBytes('00 00'), (...event) => writes.push(event),
+    {diskImage, boot: true})
+  assert.equal(cpu.read().boot, 'rl0')
+  assert.equal(cpu.pc(), 0o2002)
+  assert.equal(cpu.step(), undefined)
+  assert.equal(cpu.read().registers.sp, 0o2000)
+  for (let i = 0; i < 128 && cpu.pc() !== 0; i++) assert.equal(cpu.step(), undefined)
+  assert.equal(cpu.pc(), 0)
+  assert.equal(cpu.read().registers.rlda, 4)
+  assert.equal(cpu.step(), undefined)
+  assert.equal(cpu.read().registers.r0, 0x1234)
+  assert.equal(cpu.step(), undefined)
+  assert.deepEqual(writes, [['RAM 0500', 0x1234]])
+  assert.equal(cpu.step(), 'halted')
+  assert.equal(cpu.pc(), 0o12)
+})
+
+test('RL02 boot rejects missing media', async () => {
+  await assert.rejects(createPdp11('pdp11', null, assert.fail, {boot: true}), /requires an RL02/)
+})

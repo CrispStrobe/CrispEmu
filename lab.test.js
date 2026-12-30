@@ -324,3 +324,48 @@ test('firmware is explicit and restricted to ESP32 devices', async () => {
   await assert.rejects(createLab('i8085', c3App(), {firmware:true}), /ESP32/)
   await assert.rejects(createLab('esp32c3', c3App(), {firmware:'false'}), /boolean/)
 })
+
+test('Intel HEX handles extended linear and segment addresses without wrapping', async () => {
+  const {intelHex} = await import('./intel-hex.js')
+  const {loadIntelHex} = await import('./lab.js')
+  const image = new Uint8Array(262144).fill(255)
+  for (let bank = 0; bank < 4; bank++) image[bank * 65536] = bank
+  image[262143] = 123
+  const source = intelHex(image)
+  assert.deepEqual(loadIntelHex('atmega2560', source), image)
+  assert.throws(() => loadIntelHex('atmega328p', source), /exceeds flash/)
+  const sparse = ':020000020001FB\r\n:010001002AD4\r\n:00000001FF'
+  assert.deepEqual(loadIntelHex('8051', sparse), Uint8Array.of(...Array(17).fill(255), 42))
+  assert.deepEqual(loadIntelHex('atmega328p', ':010000002AD5\n:00000001FF'), Uint8Array.of(42,255))
+})
+
+test('Intel HEX rejects damaged records, overlap, missing EOF and wrong profiles', async () => {
+  const {loadIntelHex} = await import('./lab.js')
+  const row = ':010000002AD5\n'
+  const eof = ':00000001FF'
+  for (const [source, reason] of [[row,/EOF/],[row+row+eof,/overlap/],[row+eof+'\n'+row,/after EOF/],
+    [':010000002AD6',/checksum/],[':020000002AD5',/byte count/],[':GG',/invalid record/],
+    [':0400000500000001F6',/start address/]]) assert.throws(() => loadIntelHex('8051',source),reason)
+  assert.throws(() => loadIntelHex('pdp11',row+eof), /requires AVR/)
+})
+
+test('Intel HEX programs run on every supported MCU profile', async () => {
+  const {intelHex} = await import('./intel-hex.js')
+  const {acceptsIntelHex, loadIntelHex} = await import('./lab.js')
+  const ids = Object.keys(profiles).filter(acceptsIntelHex)
+  assert.equal(ids.length, 19)
+  for (const id of ids) {
+    const bytes = loadIntelHex(id, intelHex(parseBytes(profiles[id][1])))
+    const cpu = await createLab(id, bytes)
+    assert.ok(cpu.run(8).events.some(e => e.value === 42), id)
+  }
+})
+
+test('disk boot and flash selections reject contradictory inputs', async () => {
+  const bytes = Uint8Array.of(0,0)
+  await assert.rejects(createLab('pdp11', null, {boot:true}), /RL02/)
+  await assert.rejects(createLab('pdp11', bytes, {boot:true,diskImage:bytes}), /instead of program/)
+  await assert.rejects(createLab('esp32', bytes, {flash:true}), /firmware/)
+  await assert.rejects(createLab('esp32c3', bytes, {rom:bytes}), /flash/)
+  await assert.rejects(createLab('i8085', bytes, {flash:true, firmware:true}), /ESP32/)
+})

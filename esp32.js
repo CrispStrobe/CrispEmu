@@ -60,14 +60,21 @@ function resetRom(bytes, entry) {
   return elf
 }
 
-// The simulated flash is 1 MiB. App images are placed at offset 0x10000.
-export function esp32ImageLimit(id) {
-  if (Object.hasOwn(chips, id)) return id === 'esp32' ? 0x100000 : 0xf0000
+const MiB = 0x100000
+const appOffset = 0x10000
+export const ESP32_FLASH_LIMIT = 16 * MiB
+export const ESP32_ROM_LIMIT = 4 * MiB
+
+// Standalone app images use the first MiB. Whole flash dumps start at zero.
+export function esp32ImageLimit(id, flash = false) {
+  if (!Object.hasOwn(chips, id)) return undefined
+  if (flash) return ESP32_FLASH_LIMIT
+  return id === 'esp32' ? MiB : MiB - appOffset
 }
 
 // Validate against the file, before copying it into flash. The simulator
 // parses a view extending to the end of flash, including erased bytes.
-async function checkApp(bytes, chip) {
+async function checkApp(bytes, chip, embedded = false) {
   if (bytes.length < 24 || bytes[0] !== 0xe9) throw Error('Expected an ESP-IDF application image (.bin)')
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length)
   if (view.getUint16(12, true) !== chip) throw Error('ESP image chip ID does not match the selected processor')
@@ -87,7 +94,8 @@ async function checkApp(bytes, chip) {
   if (!containsEntry || (chip !== 9 && entry % 2)) throw Error('Invalid ESP image entry point')
   const end = (offset + 16) & ~15
   const hash = bytes[23] === 1
-  if (bytes.length !== end + (hash ? 32 : 0)) throw Error('Truncated ESP image or unexpected trailing data')
+  const size = end + (hash ? 32 : 0)
+  if (bytes.length < size || (!embedded && bytes.length !== size)) throw Error('Truncated ESP image or unexpected trailing data')
   if (bytes[end - 1] !== checksum) throw Error('ESP image checksum mismatch')
   if (hash) {
     if (!globalThis.crypto?.subtle) throw Error('Use HTTPS or localhost to verify ESP image SHA-256')
@@ -97,14 +105,16 @@ async function checkApp(bytes, chip) {
   return {format: 'esp-app', entry, segments, hash}
 }
 
-// Classic ESP32 requires an executable Xtensa ROM at the hardware reset
-// vector. Load only PT_LOAD bytes, ignoring debug and symbol sections.
-function checkRom(bytes, entry) {
+// The reset vector is fixed by the chip, independent of the ELF header.
+// Load only PT_LOAD bytes, ignoring debug and symbol sections.
+function checkRom(bytes, id) {
+  const xtensa = id === 'esp32' || id === 'esp32s3'
+  const entry = xtensa ? 0x40000400 : id === 'esp32p4' ? 0x4fc00000 : 0x40000000
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length)
   const u16 = at => view.getUint16(at, true), u32 = at => view.getUint32(at, true)
   if (bytes.length < 52 || u32(0) !== 0x464c457f || bytes[4] !== 1 || bytes[5] !== 1 ||
-      bytes[6] !== 1 || u16(16) !== 2 || u16(18) !== 94 || u32(20) !== 1 || u16(40) !== 52)
-    throw Error('Expected a little-endian Xtensa ELF32 ROM executable')
+      bytes[6] !== 1 || u16(16) !== 2 || u16(18) !== (xtensa ? 94 : 243) || u32(20) !== 1 || u16(40) !== 52)
+    throw Error('Expected a little-endian ' + (xtensa ? 'Xtensa' : 'RISC-V') + ' ELF32 ROM executable')
   const offset = u32(28), count = u16(44)
   if (offset < 52 || u16(42) !== 32 || !count || offset + 32 * count > bytes.length)
     throw Error('Invalid ROM ELF program table')
@@ -119,10 +129,44 @@ function checkRom(bytes, entry) {
     if ((u32(at + 24) & 1) && address <= entry && entry + 2 <= address + size) reset = true
     segments++
   }
-  if (!reset || u32(24) !== entry) throw Error('ROM ELF must start at the executable $40000400 reset vector')
+  if (!reset || u32(24) !== entry) throw Error('ROM ELF must start at the executable $' + entry.toString(16).toUpperCase() + ' reset vector')
   view.setUint32(32, 0, true)
   bytes.fill(0, 46, 52)
-  return {format: 'xtensa-rom-elf', entry, segments}
+  return {format: xtensa ? 'xtensa-rom-elf' : 'riscv-rom-elf', entry, segments}
+}
+
+async function prepareBoot(id, bytes, options) {
+  const [, entry, chip] = chips[id]
+  const classic = id === 'esp32'
+  if (options.flash !== undefined && typeof options.flash !== 'boolean') throw Error('Expected boolean flash option')
+  if (options.flash && !options.firmware) throw Error('Whole flash requires firmware mode')
+  if (!options.flash && options.rom !== undefined) throw Error('An extra ROM requires a whole flash image')
+  const limit = options.firmware ? esp32ImageLimit(id, options.flash) : 65536
+  if (!(bytes instanceof Uint8Array) || bytes.length < 2 || bytes.length > limit)
+    throw Error('Choose 2–' + limit + ' bytes of ESP32 code')
+  if (!options.firmware) {
+    return classic ? {rom: resetRom(bytes, entry)} : {app: image(bytes, entry, chip)}
+  }
+  const data = Uint8Array.from(bytes)
+  if (!options.flash) {
+    return classic ? {rom: data, firmware: checkRom(data, id)} : {app: data, firmware: await checkApp(data, chip)}
+  }
+
+  const flashMiB = 2 ** Math.ceil(Math.log2(Math.max(1, data.length / MiB)))
+  const details = {format: 'esp-flash', bytes: data.length, flashMiB}
+  if (options.rom !== undefined) {
+    if (!(options.rom instanceof Uint8Array) || options.rom.length > ESP32_ROM_LIMIT)
+      throw Error('Choose a reset ROM ELF of up to 4 MiB')
+    const rom = Uint8Array.from(options.rom)
+    const reset = checkRom(rom, id)
+    return {rom, flash: data, flashMiB, firmware: {...reset, ...details, boot: 'rom'}}
+  }
+  if (classic) throw Error('Classic ESP32 flash boot requires a reset ROM ELF')
+  // Direct application boot always uses 0x10000. No partition-table or OTA
+  // selection is performed. Keep the other partitions in simulated flash.
+  if (data[appOffset] !== 0xe9) throw Error('Expected an ESP application at flash offset $10000 or a reset ROM ELF')
+  const app = await checkApp(data.subarray(appOffset), chip, true)
+  return {flash: data, flashMiB, firmware: {...app, ...details, boot: 'app', offset: appOffset}}
 }
 
 let compiled
@@ -136,12 +180,7 @@ async function compileEngine() {
 
 export async function createEsp32(id, bytes, emit, options = {}) {
   if (!Object.hasOwn(chips, id)) throw Error('Unknown ESP32 processor')
-  const limit = options.firmware ? esp32ImageLimit(id) : 65536
-  if (!(bytes instanceof Uint8Array) || bytes.length < 2 || bytes.length > limit) throw Error('Choose 2–' + limit + ' bytes of ESP32 code')
-  const [, entry, chip] = chips[id]
-  const classic = id === 'esp32'
-  const firmware = options.firmware ? Uint8Array.from(bytes) : classic ? resetRom(bytes, entry) : image(bytes, entry, chip)
-  const info = options.firmware ? {firmware: classic ? checkRom(firmware, entry) : await checkApp(firmware, chip)} : {}
+  const {rom, app, flash, flashMiB = 1, firmware} = await prepareBoot(id, bytes, options)
   const encoder = new TextEncoder()
   const decoder = new TextDecoder()
   let message = ''
@@ -165,10 +204,16 @@ export async function createEsp32(id, bytes, emit, options = {}) {
   }
   // The simulator's unqualified bare board ("none") is the S3.
   const board = encoder.encode(id === 'esp32s3' ? 'none' : id)
-  const e = transfer(board, (ptr, len) => w.esp32sim_new(ptr, len, 1, 0))
+  const e = transfer(board, (ptr, len) => w.esp32sim_new(ptr, len, flashMiB, 0))
   if (!e) throw Error(message || 'ESP32 board creation failed')
-  const load = transfer(firmware, (ptr, len) => w.esp32sim_load(e, classic ? 0 : 3, ptr, len))
-  if (load || w.esp32sim_boot(e, classic ? 0 : 1)) throw Error(message || 'ESP32 boot failed')
+  for (const [kind, data] of [[0, rom], [3, app], [5, flash]]) {
+    if (!data) continue
+    message = ''
+    if (transfer(data, (ptr, len) => w.esp32sim_load(e, kind, ptr, len)))
+      throw Error(message || 'ESP32 image load failed')
+  }
+  message = ''
+  if (w.esp32sim_boot(e, rom ? 0 : 1)) throw Error(message || 'ESP32 boot failed')
 
   const last = {}
   function drain() {
@@ -203,6 +248,6 @@ export async function createEsp32(id, bytes, emit, options = {}) {
       if (stop === 3) return 'halted'
       if (stop) throw Error(message || 'ESP32 simulator stop ' + stop)
     },
-    read: () => ({...structuredClone(info), cycles: w.esp32sim_cycles(e), retired: w.esp32sim_insns(e), clockHz, registers: {...last}})
+    read: () => ({...(firmware && {firmware: {...firmware}}), cycles: w.esp32sim_cycles(e), retired: w.esp32sim_insns(e), clockHz, registers: {...last}})
   }
 }

@@ -8,7 +8,7 @@ import {armProfiles, createArm} from './arm.js'
 import {extra8052Profiles, create8052} from './emu8052.js'
 import {m68kProfiles, createM68k} from './m68k.js'
 import {espProfiles, createEsp} from './esp8266.js'
-import {intelHex} from './intel-hex.js'
+import {intelHex, parseIntelHex} from './intel-hex.js'
 import {boards, createBoard, isWired} from './boards.js'
 import {trainers, listings, createTrainer} from './trainers.js'
 const parts = {stc12c5a60s2: 0, stc15f2k60s2: 1, stc89c52: 2, stc89c52rc: 2, stc15w408as: 3, stc12c5a16s2: 4}
@@ -201,9 +201,18 @@ export function inputPrompt(id) {
   if (id.startsWith('spectrum')) return 'Keys (caps z, enter or release)'
 }
 
-export function imageLimit(id, firmware = false) {
+export function acceptsIntelHex(id) {
+  return Object.hasOwn(avrProfiles, id) || Object.hasOwn(parts, id) || id === '8051' || id === '8052'
+}
+
+export function loadIntelHex(id, source) {
+  if (!acceptsIntelHex(id)) throw Error('Intel HEX requires AVR, 8051, 8052 or STC')
+  return parseIntelHex(source, imageLimit(id), Object.hasOwn(avrProfiles, id))
+}
+
+export function imageLimit(id, firmware = false, flash = false) {
   if (firmware) {
-    const limit = esp32ImageLimit(id)
+    const limit = esp32ImageLimit(id, flash)
     if (!limit) throw Error('Firmware images require an ESP32 profile')
     return limit
   }
@@ -215,11 +224,20 @@ export async function createLab(id, bytes, options = {}) {
   if ((options.system || (options.diskImage !== undefined && id !== 'pdp11')) && id !== 'cpm64k') throw Error('System image requires the CP/M 64K board')
   if (options.decodeCache === false && !['rv32', 'rv32uart'].includes(id)) throw Error('Uncached execution requires RV32')
   if (options.firmware !== undefined && typeof options.firmware !== 'boolean') throw Error('Expected boolean firmware option')
-  const maxBytes = imageLimit(id, options.firmware)
+  if (options.boot !== undefined && typeof options.boot !== 'boolean') throw Error('Expected boolean boot option')
+  if (options.boot && (id !== 'pdp11' || !options.diskImage)) throw Error('Boot requires a PDP-11 RL02 disk')
+  if (options.boot) {
+    if (bytes != null) throw Error('Boot uses the disk instead of program bytes')
+    bytes = new Uint8Array(0)
+  }
+  if (options.flash !== undefined && typeof options.flash !== 'boolean') throw Error('Expected boolean flash option')
+  if (options.flash && !options.firmware) throw Error('Use firmware mode for ESP flash')
+  if (options.rom !== undefined && !options.flash) throw Error('ROM requires ESP flash mode')
+  const maxBytes = imageLimit(id, options.firmware, options.flash)
   const listing = typeof bytes === 'string'
   if (listing && (!Object.hasOwn(listings, id) || !bytes.trim() || bytes.length > 65536))
     throw Error('Use a nonempty CARDIAC or Microtronic listing up to 65536 characters')
-  if (!listing && (!(bytes instanceof Uint8Array) || !bytes.length || bytes.length > maxBytes)) throw Error('Choose 1–' + maxBytes + ' bytes')
+  if (!listing && (!(bytes instanceof Uint8Array) || (!bytes.length && !options.boot) || bytes.length > maxBytes)) throw Error('Choose 1–' + maxBytes + ' bytes')
   const original = listing ? bytes : Uint8Array.from(bytes)
   let steps = 0, reason = 'ready', fault
   const events = []
@@ -228,7 +246,7 @@ export async function createLab(id, bytes, options = {}) {
     events[cursor] = {step: steps + 1, port, value}
     cursor = (cursor + 1) & 63
   }, options)
-  const prepare = debuggerFor(cpu, original)
+  const prepare = debuggerFor(cpu, cpu.fileImage ?? original)
   const snapshot = () => ({id, steps, reason, fault, ...cpu.read(), events: structuredClone(events.length < 64 || !cursor ? events : events.slice(cursor).concat(events.slice(0, cursor)))})
   function execute(limit, control) {
     if (!Number.isInteger(limit) || limit < 1 || limit > 10000) throw Error('Choose 1–10000 steps')
