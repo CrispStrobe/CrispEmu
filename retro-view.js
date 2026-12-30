@@ -1,20 +1,64 @@
 // SPDX-License-Identifier: MPL-2.0
-import {createRetro, keyCode, CPC_DISK_LIMIT, PRG_LIMIT} from './retro.js'
+import {createRetro, keyCode, joystickBits, CPC_DISK_LIMIT, PRG_LIMIT} from './retro.js'
+import {createRetroAudio} from './retro-audio.js'
 
 const get = id => document.getElementById(id)
 const machine = get('machine'), screen = get('screen')
 const status = get('status'), error = get('error')
 const media = get('media'), pause = get('pause')
-let guest, timer, launch = 0
+const soundButton = get('sound')
+const port = get('joystick-port')
+const buttons = new Map()
+const keys = new Map()
+let guest, timer, sound, openingSound, diskMounted = false
+let launch = 0, diskRequest = 0
+
+function joystickPort() {
+  return Number(port.value) || (machine.value === 'c64' ? 2 : 1)
+}
+function updateJoystick() {
+  if (!guest) return
+  let mask = 0
+  for (const bit of [...buttons.values(), ...keys.values()]) mask |= bit
+  guest.setJoystick(joystickPort(), mask)
+}
+function releaseJoystick() {
+  buttons.clear()
+  keys.clear()
+  if (!guest) return
+  guest.setJoystick(1, 0)
+  if (machine.value === 'c64') guest.setJoystick(2, 0)
+}
+function updateSound() {
+  soundButton.disabled = !guest || Boolean(openingSound)
+  soundButton.textContent = sound ? 'Mute sound' : 'Enable sound'
+  soundButton.setAttribute('aria-pressed', String(Boolean(sound)))
+}
+function closeSound() {
+  sound?.close().catch(() => {})
+  openingSound?.close().catch(() => {})
+  sound = openingSound = undefined
+  updateSound()
+}
+function updateDrive(name = '') {
+  get('eject').disabled = !guest || !diskMounted
+  get('disk-status').value = name
+}
 function stop(message) {
   launch++
+  diskRequest++
+  buttons.clear()
+  keys.clear()
   clearInterval(timer)
   timer = undefined
   guest?.close()
   guest = undefined
-  media.disabled = get('boot').disabled = false
+  diskMounted = false
+  updateDrive()
+  closeSound()
+  media.disabled = get('boot').disabled = get('disk').disabled = false
   get('stop').disabled = pause.disabled = get('fullscreen').disabled = true
-  screen.hidden = get('typing').hidden = get('load').hidden = true
+  screen.hidden = get('joystick').hidden = get('typing').hidden = get('load').hidden = true
   pause.textContent = 'Pause'
   status.value = message
 }
@@ -32,7 +76,7 @@ async function file(name, limit = 16384) {
 }
 function tick() {
   try {
-    guest.run()
+    guest.run(1, {onAudio: sound?.push})
     const {width, height, rgba} = guest.video()
     if (screen.width !== width || screen.height !== height) {
       screen.width = width
@@ -47,7 +91,7 @@ get('boot').onclick = async () => {
   const ticket = launch
   const id = machine.value
   error.textContent = ''
-  media.disabled = get('boot').disabled = true
+  media.disabled = get('boot').disabled = get('disk').disabled = true
   get('stop').disabled = false
   try {
     const os = await file('os')
@@ -66,9 +110,15 @@ get('boot').onclick = async () => {
     const loaded = await createRetro(id, options)
     if (ticket !== launch) { loaded.close(); return }
     guest = loaded
+    get('disk').disabled = false
     pause.disabled = get('fullscreen').disabled = false
+    updateSound()
+    diskMounted = Boolean(options.disk)
+    updateDrive(diskMounted ? get('disk').files[0].name : '')
     get('load').hidden = !prg
-    screen.hidden = get('typing').hidden = false
+    port.value = '0'
+    port.options[2].hidden = id !== 'c64'
+    screen.hidden = get('joystick').hidden = get('typing').hidden = false
     status.value = 'Running'
     screen.focus()
     timer = setInterval(tick, 20)
@@ -78,7 +128,7 @@ machine.onchange = () => {
   stop('Supply ROM files to boot.')
   error.textContent = ''
   get('os-label').textContent = machine.value === 'c64' ? 'KERNAL ROM' : 'OS ROM'
-  get('cpc').hidden = machine.value !== 'cpc6128'
+  get('drive').hidden = get('cpc').hidden = machine.value !== 'cpc6128'
   get('c64').hidden = machine.value !== 'c64'
 }
 pause.onclick = () => {
@@ -86,6 +136,8 @@ pause.onclick = () => {
   if (timer !== undefined) {
     clearInterval(timer)
     timer = undefined
+    sound?.stop()
+    releaseJoystick()
     pause.textContent = 'Resume'
     status.value = 'Paused'
   } else {
@@ -96,6 +148,73 @@ pause.onclick = () => {
   }
 }
 get('stop').onclick = () => stop('Stopped')
+soundButton.onclick = async () => {
+  if (sound) { closeSound(); return }
+  if (!guest || openingSound) return
+  const AudioContext = window.AudioContext || window.webkitAudioContext
+  if (!AudioContext) { error.textContent = 'Web Audio is unavailable'; return }
+  const ticket = launch
+  try {
+    const context = new AudioContext()
+    const candidate = openingSound = createRetroAudio(context)
+    updateSound()
+    await context.resume()
+    if (launch !== ticket || openingSound !== candidate) return
+    sound = candidate
+    openingSound = undefined
+    updateSound()
+    error.textContent = ''
+  } catch (cause) {
+    if (launch !== ticket) return
+    closeSound()
+    error.textContent = cause.message
+  }
+}
+get('disk').onchange = async () => {
+  if (!guest || machine.value !== 'cpc6128' || !get('disk').files[0]) return
+  const active = guest
+  const ticket = ++diskRequest
+  const name = get('disk').files[0].name
+  try {
+    const disk = await file('disk', CPC_DISK_LIMIT)
+    if (guest !== active || ticket !== diskRequest) return
+    active.mountDisk(disk)
+    diskMounted = true
+    updateDrive(name)
+    error.textContent = ''
+  } catch (cause) {
+    if (guest === active && ticket === diskRequest) {
+      get('disk').value = ''
+      error.textContent = cause.message
+    }
+  }
+}
+get('eject').onclick = () => {
+  if (!guest || !diskMounted || machine.value !== 'cpc6128') return
+  diskRequest++
+  guest.ejectDisk()
+  diskMounted = false
+  get('disk').value = ''
+  updateDrive('Drive A empty')
+  error.textContent = ''
+}
+port.onchange = () => {
+  releaseJoystick()
+  screen.focus()
+}
+for (const button of get('joystick-pad').querySelectorAll('button')) {
+  button.onpointerdown = event => {
+    if (!guest) return
+    event.preventDefault()
+    button.setPointerCapture?.(event.pointerId)
+    buttons.set(event.pointerId, Number(button.dataset.mask))
+    updateJoystick()
+  }
+  button.onpointerup = button.onpointercancel = button.onlostpointercapture = event => {
+    buttons.delete(event.pointerId)
+    updateJoystick()
+  }
+}
 get('load').onclick = () => {
   try {
     guest?.loadProgram()
@@ -113,9 +232,24 @@ get('fullscreen').onclick = async () => {
 screen.onkeydown = event => {
   if (!guest || event.altKey || event.ctrlKey || event.metaKey || keyCode(machine.value, event.key) === null) return
   event.preventDefault()
+  if (port.value !== '0' && Object.hasOwn(joystickBits, event.key)) {
+    keys.set(event.key, joystickBits[event.key])
+    updateJoystick()
+    return
+  }
   try { guest.type([event.key]) }
   catch (cause) { error.textContent = cause.message }
 }
+screen.onkeyup = event => {
+  if (!keys.delete(event.key)) return
+  event.preventDefault()
+  updateJoystick()
+}
+screen.onblur = () => {
+  keys.clear()
+  updateJoystick()
+}
+window.addEventListener('blur', releaseJoystick)
 get('typing').onsubmit = event => {
   event.preventDefault()
   const input = get('line')

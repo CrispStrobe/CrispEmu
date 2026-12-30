@@ -3,17 +3,7 @@ import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {createRetro, keyCode} from './retro.js'
 
-function diskWithByte(value) {
-  const disk = new Uint8Array(1024)
-  const encode = string => new TextEncoder().encode(string)
-  disk.set(encode('EXTENDED CPC DSK File\r\nDisk-Info\r\n'))
-  disk.set([1, 1, 0, 0, 3], 0x30)
-  disk.set(encode('Track-Info\r\n'), 256)
-  disk.set([2, 1, 0x4e, 0xe5], 0x114)
-  disk.set([0, 0, 0xc1, 2, 0, 0, 0, 2], 0x118)
-  disk.fill(value, 512)
-  return disk
-}
+import {diskWithByte} from './tools/retro-fixtures.mjs'
 
 function cpcRoms() {
   const os = new Uint8Array(16384)
@@ -61,7 +51,7 @@ test('C64 executes a reset ROM, loads a PRG payload and returns an owned frame',
 })
 
 test('invalid disks, ROMs, addresses and queues fail with bounded errors', async () => {
-  await assert.rejects(createRetro('cpc6128', {...cpcRoms(), disk: new Uint8Array(256)}), /rejected/)
+  await assert.rejects(createRetro('cpc6128', {...cpcRoms(), disk: new Uint8Array(512)}), /rejected/)
   await assert.rejects(createRetro('c64', {...c64Roms(), chars: new Uint8Array(8192)}), /4096/)
   await assert.rejects(createRetro('c64', {...c64Roms(), prg: Uint8Array.of(255,255,1,1)}), /exceeds/)
   const guest = await createRetro('c64', c64Roms())
@@ -72,5 +62,74 @@ test('invalid disks, ROMs, addresses and queues fail with bounded errors', async
     assert.equal(keyCode('c64', 'p'), 80)
     assert.equal(keyCode('c64', 'P'), 112)
     assert.equal(keyCode('cpc6128', 'Enter'), 13)
+  } finally { guest.close() }
+})
+
+test('CPC swaps and ejects drive A while a rejected swap preserves its predecessor', async () => {
+  const guest = await createRetro('cpc6128', {...cpcRoms(), disk: diskWithByte(1)})
+  try {
+    guest.ejectDisk()
+    guest.mountDisk(diskWithByte(0xb7))
+    assert.throws(() => guest.mountDisk(new Uint8Array(512)), /rejected/)
+    guest.run(2)
+    assert.equal(guest.peek(0x8000), 0xb7)
+  } finally { guest.close() }
+  const empty = await createRetro('cpc6128', {...cpcRoms(), disk: diskWithByte(0xb7)})
+  try {
+    empty.ejectDisk()
+    empty.run(2)
+    assert.equal(empty.peek(0x8000) & 0x48, 0x48)
+  } finally { empty.close() }
+})
+
+test('C64 exposes actual SID samples and independent joystick ports through the CIA', async () => {
+  const roms = c64Roms()
+  const tone = [
+    0xa9, 0x30, 0x8d, 0, 0xd4, 0xa9, 0x20, 0x8d, 1, 0xd4,
+    0xa9, 0xf0, 0x8d, 6, 0xd4, 0xa9, 0x21, 0x8d, 4, 0xd4,
+    0xa9, 15, 0x8d, 0x18, 0xd4
+  ]
+  roms.os.set([...tone, 0xad, 0, 0xdc, 0x8d, 2, 0xc0, 0xad, 1, 0xdc, 0x8d, 3, 0xc0,
+    0x4c, tone.length, 0xe0])
+  const guest = await createRetro('c64', roms)
+  const blocks = []
+  try {
+    guest.setJoystick(1, 16)
+    guest.setJoystick(2, 5)
+    guest.run(5, {onAudio(samples, rate) {
+      assert.equal(rate, 44100)
+      assert.ok(samples instanceof Float32Array)
+      blocks.push(samples)
+    }})
+    assert.equal(guest.peek(0xc002) & 31, 31 ^ 5)
+    assert.equal(guest.peek(0xc003) & 31, 31 ^ 16)
+    assert.ok(blocks.some(samples => samples.some(sample => Math.abs(sample) > 0.001)))
+    guest.setJoystick(1, 0)
+    guest.setJoystick(2, 0)
+    guest.run()
+    assert.equal(guest.peek(0xc002) & 31, 31)
+    assert.equal(guest.peek(0xc003) & 31, 31)
+    assert.throws(() => guest.setJoystick(1, 32), /0–31/)
+  } finally { guest.close() }
+})
+
+test('CPC programs the PSG through its PPI and supplies audio blocks', async () => {
+  const {os, basic} = cpcRoms()
+  const write = (port, byte) => [0x01, 0, port, 0x3e, byte, 0xed, 0x79]
+  const psg = (register, value) => [
+    ...write(0xf4, register), ...write(0xf6, 0xc0), ...write(0xf6, 0),
+    ...write(0xf4, value), ...write(0xf6, 0x80), ...write(0xf6, 0)
+  ]
+  os.set([
+    0xf3, ...write(0xf7, 0x82),
+    ...psg(0, 0x20), ...psg(1, 0), ...psg(7, 0xfe), ...psg(8, 15), 0x76
+  ])
+  const guest = await createRetro('cpc6128', {os, basic})
+  let samplesWithSignal = 0
+  try {
+    guest.run(4, {onAudio(samples) {
+      samplesWithSignal += samples.filter(sample => Math.abs(sample) > 0.001).length
+    }})
+    assert.ok(samplesWithSignal > 0)
   } finally { guest.close() }
 })

@@ -5,6 +5,8 @@ const specs = {
 }
 export const CPC_DISK_LIMIT = 2 * 1024 * 1024
 export const PRG_LIMIT = 65537
+export const RETRO_SAMPLE_RATE = 44100
+export const joystickBits = Object.freeze({ArrowUp: 1, ArrowDown: 2, ArrowLeft: 4, ArrowRight: 8, ' ': 16})
 const palFrameUs = 20000
 const specialKeys = new Map(Object.entries({
   Enter: 13, Backspace: 1, Delete: 1, ArrowLeft: 8, ArrowRight: 9,
@@ -38,8 +40,11 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
     exact(bytes, 16384, 'Upper ROM')
     slots.add(slot)
   }
-  if (disk && (!(disk instanceof Uint8Array) || disk.length < 256 || disk.length > CPC_DISK_LIMIT))
-    throw Error('Choose a CPC DSK of 256 bytes to 2 MiB')
+  function checkDisk(bytes) {
+    if (!(bytes instanceof Uint8Array) || bytes.length <= 256 || bytes.length > CPC_DISK_LIMIT)
+      throw Error('Choose a CPC DSK of 257 bytes to 2 MiB')
+  }
+  if (disk !== undefined) checkDisk(disk)
   if (prg) {
     if (!(prg instanceof Uint8Array) || prg.length < 3 || prg.length > PRG_LIMIT)
       throw Error('Choose a C64 PRG with a load address and a payload')
@@ -64,8 +69,18 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
     }
   }
 
-  let handle = withMedia([os, basic, cpc ? amsdos : chars], (...parts) => core._bw_create(spec.id, ...parts, 44100))
-  if (!handle) throw Error(core.UTF8ToString(core._bw_last_error()) || 'Machine ROMs could not be loaded')
+  // Keep the installed ROMs available for a disposable disk validation
+  // instance. The caller may reuse or change its own arrays after boot.
+  const roms = [os, basic, cpc ? amsdos : chars].map(bytes => bytes?.slice())
+  function openMachine() {
+    const handle = withMedia(roms, (...parts) => core._bw_create(spec.id, ...parts, RETRO_SAMPLE_RATE))
+    if (!handle) throw Error(core.UTF8ToString(core._bw_last_error()) || 'Machine ROMs could not be loaded')
+    return handle
+  }
+  function insert(handle, pointer, size) {
+    if (!core._bw_cpc_insert_disc(handle, pointer, size)) throw Error('CPC rejected the disk image')
+  }
+  let handle = openMachine()
   const close = () => {
     if (!handle) return
     core._bw_destroy(handle)
@@ -76,8 +91,7 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
       if (!withMedia([bytes], (ptr, size) => core._bw_cpc_set_upper_rom(handle, slot, ptr, size)))
         throw Error('Could not install upper ROM slot ' + slot)
     }
-    if (disk && !withMedia([disk], (ptr, size) => core._bw_cpc_insert_disc(handle, ptr, size)))
-      throw Error('CPC rejected the disk image')
+    if (disk) withMedia([disk], (ptr, size) => insert(handle, ptr, size))
   } catch (error) {
     close()
     throw error
@@ -85,6 +99,7 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
 
   let frames = 0, cycles = 0, held = null, gap = false, unloadedPrg = prg
   const queue = []
+  const joystick = [0, 0]
   function requireOpen() {
     if (!handle) throw Error('Machine session is closed')
   }
@@ -103,6 +118,32 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
   return {
     close,
     loadProgram,
+    mountDisk(bytes) {
+      requireOpen()
+      if (!cpc) throw Error('Disk mounting requires a CPC')
+      checkDisk(bytes)
+      // The core ejects before parsing. Check the image on an independent
+      // drive first so a malformed replacement leaves the live drive alone.
+      const probe = openMachine()
+      try {
+        withMedia([bytes], (ptr, size) => {
+          insert(probe, ptr, size)
+          insert(handle, ptr, size)
+        })
+      } finally { core._bw_destroy(probe) }
+    },
+    ejectDisk() {
+      requireOpen()
+      if (!cpc) throw Error('Disk mounting requires a CPC')
+      core._bw_cpc_remove_disc(handle)
+    },
+    setJoystick(port, mask) {
+      requireOpen()
+      if (port !== 1 && (cpc || port !== 2)) throw Error('Joystick port unavailable')
+      if (!Number.isInteger(mask) || mask < 0 || mask > 31) throw Error('Joystick mask must be 0–31')
+      joystick[port - 1] = mask
+      core._bw_joystick(handle, ...joystick)
+    },
     type(keys) {
       requireOpen()
       if ((typeof keys !== 'string' && !Array.isArray(keys)) || keys.length + queue.length > 256)
@@ -112,7 +153,7 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
       if (codes.includes(null)) throw Error('Unsupported key')
       queue.push(...codes)
     },
-    run(count = 1) {
+    run(count = 1, {onAudio} = {}) {
       requireOpen()
       if (!Number.isInteger(count) || count < 0 || count > 600) throw Error('Run 0–600 frames at a time')
       for (let i = 0; i < count; i++) {
@@ -126,8 +167,12 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
           key(held, true)
         }
         cycles += core._bw_exec(handle, palFrameUs)
+        const sampleCount = onAudio ? core._bw_audio_count(handle) : 0
+        const pointer = sampleCount ? core._bw_audio_ptr(handle) >>> 2 : 0
+        const samples = sampleCount ? core.HEAPF32.slice(pointer, pointer + sampleCount) : undefined
         core._bw_audio_clear(handle)
         frames++
+        if (samples) onAudio(samples, RETRO_SAMPLE_RATE)
       }
       return {machine, frames, cycles, pc: core._bw_cpu_reg(handle, 0), pendingKeys: queue.length}
     },

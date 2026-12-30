@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Usage: JSDOM_PATH=... node tools/check-retro-dom.mjs PORTABLE_DIRECTORY ROM_DIRECTORY
 import assert from 'node:assert/strict'
+import {diskWithByte} from './retro-fixtures.mjs'
 import {readFileSync} from 'node:fs'
 import {createRequire} from 'node:module'
 import {join, resolve} from 'node:path'
@@ -19,7 +20,33 @@ globalThis.ImageData = class {
     this.pixels = pixels
   }
 }
-let timer, rendered
+let timer, rendered, context
+window.AudioContext = class {
+  constructor() {
+    context = this
+    this.state = 'suspended'
+    this.currentTime = 0
+    this.sources = []
+  }
+  async resume() { this.state = 'running' }
+  async close() { this.state = 'closed' }
+  createGain() { return {gain: {}, connect() {}, disconnect() {}} }
+  createBuffer(channels, count, rate) {
+    assert.equal(channels, 1)
+    assert.equal(rate, 44100)
+    assert.ok(count > 0)
+    return {duration: count / rate, copyToChannel(samples) { assert.equal(samples.length, count) }}
+  }
+  createBufferSource() {
+    const source = {
+      start(time) { this.time = time },
+      stop() { this.stopped = true },
+      connect() {}, disconnect() {}
+    }
+    this.sources.push(source)
+    return source
+  }
+}
 globalThis.setInterval = fn => { timer = fn; return 1 }
 globalThis.clearInterval = () => { timer = undefined }
 window.HTMLCanvasElement.prototype.getContext = () => ({putImageData(image) {
@@ -27,11 +54,13 @@ window.HTMLCanvasElement.prototype.getContext = () => ({putImageData(image) {
 }})
 await import(pathToFileURL(resolve(bundle, 'retro-view.js')))
 const $ = id => document.getElementById(id)
-function media(id, name) {
-  const bytes = Uint8Array.from(readFileSync(join(roms, name)))
+function inputFile(id, name, bytes) {
   Object.defineProperty($(id), 'files', {configurable: true, value: [
-    {size: bytes.length, arrayBuffer: async () => bytes.buffer}
+    {name, size: bytes.length, arrayBuffer: async () => bytes.buffer}
   ]})
+}
+function media(id, name) {
+  inputFile(id, name, Uint8Array.from(readFileSync(join(roms, name))))
 }
 function tick(count) {
   for (let frame = 0; frame < count; frame++) {
@@ -66,7 +95,32 @@ for (const machine of ['cpc6128', 'c64']) {
   $('typing').dispatchEvent(new window.Event('submit', {cancelable: true}))
   tick(90)
   assert.notDeepEqual(rendered, before)
+  await $('sound').onclick()
+  assert.equal($('sound').getAttribute('aria-pressed'), 'true')
+  tick(3)
+  assert.ok(context.sources.length > 0)
+  assert.equal(context.sources[0].time, 0.035)
+  const screen = $('screen')
+  $('joystick-port').value = cpc ? '1' : '2'
+  $('joystick-port').onchange()
+  assert.equal(screen.dispatchEvent(new window.KeyboardEvent('keydown', {key: ' ', cancelable: true})), false)
+  assert.equal(screen.dispatchEvent(new window.KeyboardEvent('keyup', {key: ' ', cancelable: true})), false)
+  const fire = $('joystick-pad').querySelector('[data-mask="16"]')
+  fire.onpointerdown({pointerId: 1, preventDefault() {}})
+  fire.onpointercancel({pointerId: 1})
+  if (cpc) {
+    inputFile('disk', 'new.dsk', diskWithByte(42))
+    await $('disk').onchange()
+    assert.equal($('disk-status').value, 'new.dsk')
+    inputFile('disk', 'bad.dsk', new Uint8Array(512))
+    await $('disk').onchange()
+    assert.match($('error').textContent, /rejected/)
+    assert.equal($('disk-status').value, 'new.dsk')
+    $('eject').click()
+    assert.equal($('disk-status').value, 'Drive A empty')
+  }
   $('pause').click()
+  assert.ok(context.sources.every(source => source.stopped))
   assert.equal($('status').value, 'Paused')
   assert.equal(timer, undefined)
   if (!cpc) {
@@ -78,6 +132,7 @@ for (const machine of ['cpc6128', 'c64']) {
   $('stop').click()
   assert.equal(timer, undefined)
   assert.equal($('screen').hidden, true)
-  console.log(machine, 'boot, video, keyboard, pause and stop passed')
+  assert.equal(context.state, 'closed')
+  console.log(machine, 'boot, video, keyboard, input controls, audio and stop passed')
 }
 dom.window.close()

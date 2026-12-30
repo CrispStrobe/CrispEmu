@@ -11,9 +11,9 @@ a,output{color:#8ce4bd}h1{font-size:1.55rem}
 .row{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin:.6rem 0}
 fieldset{border:1px solid #536674}fieldset label{display:block;margin:.5rem 0}
 button,select,input{font:inherit;color:inherit;background:#1b2935;border:1px solid #536674;border-radius:.35rem;padding:.4rem;max-width:100%}
-button:disabled{opacity:.5}#error{color:#ffb6a2}
+button:disabled{opacity:.5}#joystick-pad button{touch-action:none}#error{color:#ffb6a2}
 canvas{display:block;width:min(100%,48rem);height:auto;object-fit:contain;image-rendering:pixelated;background:#10131a;outline-offset:3px}
-canvas[hidden]{display:none}
+[hidden]{display:none!important}
 canvas:fullscreen{width:100%;height:100%;background:#000}
 </style>
 <a href="./index.html">← CrispEmu</a>
@@ -27,19 +27,34 @@ canvas:fullscreen{width:100%;height:100%;background:#000}
 <label>AMSDOS ROM (optional) <input type="file" id="amsdos"></label>
 <label>Upper ROM 1 (optional) <input type="file" id="upper1"></label>
 <label>Upper ROM 7 (optional) <input type="file" id="upper7"></label>
-<label>Drive A DSK (optional) <input type="file" id="disk" accept=".dsk"></label>
 </div>
 <div id="c64" hidden>
 <label>Character ROM <input type="file" id="chars"></label>
 <label>PRG (optional) <input type="file" id="prg" accept=".prg"></label>
 </div>
 </fieldset>
+<div class="row" id="drive">
+<label>Drive A DSK <input type="file" id="disk" accept=".dsk"></label>
+<button id="eject" disabled>Eject</button><output id="disk-status"></output>
+</div>
 <div class="row"><button id="boot">Boot</button><button id="pause" disabled>Pause</button>
 <button id="stop" disabled>Stop</button><button id="load" hidden>Load PRG</button>
-<button id="fullscreen" disabled>Full screen</button></div>
+<button id="sound" disabled aria-pressed="false">Enable sound</button><button id="fullscreen" disabled>Full screen</button></div>
 <div id="error" role="alert"></div>
 <output id="status">Supply ROM files to boot.</output>
 <canvas id="screen" hidden tabindex="0" aria-label="Machine screen and keyboard"></canvas>
+<section id="joystick" hidden>
+<div class="row">
+<label>Screen keys <select id="joystick-port">
+<option value="0">Keyboard</option><option value="1">Joystick 1</option>
+<option value="2">Joystick 2</option>
+</select></label>
+<div id="joystick-pad" role="group" aria-label="Joystick">
+<button data-mask="1" aria-label="Up">↑</button><button data-mask="2" aria-label="Down">↓</button>
+<button data-mask="4" aria-label="Left">←</button><button data-mask="8" aria-label="Right">→</button>
+<button data-mask="16">Fire</button>
+</div></div>
+</section>
 <form id="typing" hidden>
 <label>Type into machine <input id="line" maxlength="80" spellcheck="false"></label>
 <button>Send with Enter</button>
