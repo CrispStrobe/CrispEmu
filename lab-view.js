@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+import {RL02_BYTES, rl02Demo} from './pdp11.js'
 import {CPM_DISK_SIZE} from './engines/computers/cpm-system.js'
 import {inputPrompt, imageLimit, profiles} from './lab.js'
 import {isWired} from './boards.js'
@@ -8,7 +9,7 @@ import {parseBytes} from './trace.js'
 const get = id => document.getElementById(id)
 const cpu = get('cpu'), bytes = get('bytes')
 const hex = n => n.toString(16).toUpperCase().padStart(2, '0')
-let system, diskImage, worker, timer, version = 0
+let system, diskImage, extra, worker, timer, version = 0
 function busy(on) {
   get('reply').hidden = true
   get('step').disabled = get('run').disabled = on
@@ -35,7 +36,16 @@ function fail(message) {
   clear('Stopped')
   get('error').textContent = message
 }
+function startDeadline() {
+  clearTimeout(timer)
+  timer = setTimeout(() => fail('Instruction deadline exceeded'), cpu.value === 'pdp11' ? 45000 : 15000)
+}
 function show(state) {
+  if (state.initialized) {
+    get('status').value = 'SIMH ready · running…'
+    startDeadline()
+    return
+  }
   if (!state.disk) busy(false)
   if (state.error) return fail(state.error)
   if (state.disk) {
@@ -64,7 +74,9 @@ function show(state) {
   if (state.memory) lines.push(state.memory.space + ' $' + hex(state.memory.start) + '  ' + state.memory.bytes.map(hex).join(' '))
   if (state.history) lines.push('PC  ' + state.history.map(hex).join(' → '))
   get('inspection').textContent = lines.join('\n')
-  const serial = ['ready', 'limit', 'breakpoint', 'watchpoint'].includes(state.reason) && inputPrompt(state.id)
+  const wake = (state.id === 'i8085' && state.reason === 'halted') ||
+    (state.id === 'cdp1802' && state.reason === 'waiting')
+  const serial = (wake || ['ready', 'limit', 'breakpoint', 'watchpoint'].includes(state.reason)) && inputPrompt(state.id)
   if (serial || (state.reason === 'waiting' && ['cardiac', 'microtronic'].includes(state.id))) {
     get('prompt').textContent = serial || (decimal ? 'Input card (−999 to 999)' : 'Key (0–F)')
     get('reply').hidden = false
@@ -82,6 +94,7 @@ function show(state) {
     ).join('\n') || 'No completed transfers'
     bus.scrollTop = bus.scrollHeight
   }
+  if (state.firmware) stats.push(state.firmware.format + ' · entry $' + hex(state.firmware.entry))
   if (state.bufferedUntil != null) stats.push('Buffered to step ' + state.bufferedUntil)
   if (state.cycles != null) stats.push(state.cycles + ' cycles')
   if (state.retired != null) stats.push(state.retired + ' retired')
@@ -114,14 +127,16 @@ function execute(limit, input, prompt = false) {
         phase: get('phase').checked, solver: get('solver').value,
         disconnect: get('disconnect').checked, hold: get('hold').valueAsNumber
       }
-      message.bytes = diskImage ? parseBytes(profiles.cpm64k[1]) : listings[cpu.value] ? bytes.value : parseBytes(bytes.value, imageLimit(cpu.value))
+      const firmware = extra && cpu.value.startsWith('esp32')
+      if (extra) message.options = firmware ? {firmware: true} : {diskImage: extra}
+      message.bytes = firmware ? extra : diskImage ? parseBytes(profiles.cpm64k[1]) : listings[cpu.value] ? bytes.value : parseBytes(bytes.value, imageLimit(cpu.value))
       const active = worker = new Worker(new URL('./lab-worker.js', import.meta.url))
       active.onmessage = event => { if (worker === active) show(event.data) }
       active.onerror = event => { if (worker === active) fail(event.message || 'Worker failed') }
     }
     busy(true)
-    get('status').value = 'Running…'
-    timer = setTimeout(() => fail('Instruction deadline exceeded'), cpu.value === 'pdp11' ? 45000 : 15000)
+    get('status').value = message.id === 'pdp11' ? 'Starting SIMH…' : 'Running…'
+    startDeadline()
     worker.postMessage(message)
   } catch (error) { fail(error.message) }
 }
@@ -133,7 +148,13 @@ function example() {
   get('history').disabled = get('breakpoint').disabled = cpu.value.startsWith('esp32')
   get('memory').disabled = Boolean(listings[cpu.value])
   get('prompt-run').hidden = true
-  diskImage = system = undefined
+  extra = diskImage = system = undefined
+  get('extra-media').hidden = cpu.value !== 'pdp11' && !cpu.value.startsWith('esp32')
+  get('extra-label').textContent = cpu.value === 'pdp11' ? 'Read-only RL02 disk' :
+    cpu.value === 'esp32' ? 'Xtensa ROM ELF' : 'ESP application BIN'
+  get('extra-status').textContent = ''
+  get('eject').hidden = true
+  bytes.parentElement.hidden = false
   get('media').textContent = 'Supply a system to build a new disk or mount an existing CP/M disk.'
   bytes.disabled = get('file').disabled = false
   get('disk').value = ''
@@ -186,6 +207,39 @@ for (const name of ['system', 'disk']) get(name).onchange = async event => {
     get('prompt-run').hidden = false
     get('limit').value = 10000
     clear(mount ? 'Drive A ready' : 'System image ready')
+  } catch (error) {
+    if (ticket === version) get('error').textContent = error.message
+  }
+}
+get('eject').onclick = () => {
+  if (cpu.value === 'pdp11' && bytes.value === rl02Demo) bytes.value = profiles.pdp11[1]
+  extra = undefined
+  bytes.parentElement.hidden = get('file').disabled = false
+  get('eject').hidden = true
+  get('extra-status').textContent = ''
+  get('hint').textContent = profiles[cpu.value][2]
+  clear()
+}
+get('extra-file').onchange = async event => {
+  const [file] = event.target.files
+  event.target.value = ''
+  if (!file) return
+  const ticket = ++version
+  const pdp = cpu.value === 'pdp11'
+  try {
+    if (pdp && file.size !== RL02_BYTES) throw Error('Expected a ' + RL02_BYTES + ' byte RL02 image')
+    if (!pdp && (!file.size || file.size > imageLimit(cpu.value, true))) throw Error('Invalid firmware size')
+    const data = new Uint8Array(await file.arrayBuffer())
+    if (ticket !== version) return
+    if (data.length !== file.size) throw Error('Incomplete file')
+    extra = data
+    if (pdp && bytes.value === profiles.pdp11[1]) bytes.value = rl02Demo
+    bytes.parentElement.hidden = get('file').disabled = !pdp
+    get('extra-status').textContent = file.name
+    get('eject').hidden = false
+    get('hint').textContent = pdp ? 'RL0 mounted. The disk example reads sector zero and copies its first word to R0 and RAM 0500.' :
+      'Direct firmware entry without vendor ROM services. Unload to restore your raw code.'
+    clear()
   } catch (error) {
     if (ticket === version) get('error').textContent = error.message
   }

@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: MPL-2.0
 const batchSize = 256
 const entry = 0o1000
+export const RL02_BYTES = 10 * 1024 * 1024
+// RL11 on the 18-bit Unibus, octal 174400–174406. Clear volume check
+// with GET STATUS and poll ready. Read 128 words from sector 0 into
+// octal 2000, wait for DMA, then copy the first word to R0 and RAM 0500.
+export const rl02Demo = [
+  'DF 15 0B 00 04 F9 DF 15 04 00 00 F9 DF 8B 00 F9 FD 80',
+  'DF 15 00 04 02 F9 DF 15 00 00 04 F9 DF 15 80 FF 06 F9',
+  'DF 15 0C 00 00 F9 DF 8B 00 F9 FD 80 C0 17 00 04 1F 10 40 01 00 00'
+].join(' ')
 export const pdp11Profiles = {
   pdp11: ['PDP-11/45 · SIMH', 'C0 15 2A 00 1F 10 40 01 00 00',
     'Continue in batches of 256–1024 instructions. Load little-endian words at octal 1000 (8 KiB max). Write 42 to RAM at octal 0500 and halt.']
@@ -8,17 +17,20 @@ export const pdp11Profiles = {
 
 // SIMH resets the processor on each callMain. Preserve the full machine in
 // its native SAVE format, restoring into a fresh instance at each refill.
-async function capture(count, bytes, checkpoint) {
+async function capture(count, bytes, checkpoint, disk) {
   const {default: create} = await import('./engines/pdp11/pdp11.mjs')
   const commands = ['set cpu 11/45']
+  if (disk) commands.push('set cpu u18', 'set rl0 rl02,noautosize')
   if (checkpoint) commands.push('restore /previous.sav')
   else {
+    if (disk) commands.push('attach -r rl0 /rl02.dsk')
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length)
     for (let i = 0; i < bytes.length; i += 2)
       commands.push('deposit ' + (entry + i).toString(8) + ' ' + view.getUint16(i, true).toString(8))
     commands.push('deposit pc 1000')
   }
-  const examine = 'examine r0,r1,r2,r3,r4,r5,sp,pc,psw,500'
+  if (disk) commands.push('show rl0')
+  const examine = (disk ? 'examine rl rlcs,rlba,rlda,rlmp\n' : '') + 'examine r0,r1,r2,r3,r4,r5,sp,pc,psw,500'
   commands.push(examine)
   for (let i = 0; i < count; i++) commands.push('step 1', examine)
   commands.push('save /next.sav', 'quit', '')
@@ -29,9 +41,14 @@ async function capture(count, bytes, checkpoint) {
     output += String.fromCharCode(byte)
   }
   const vm = await create({noInitialRun: true, stdin: () => null, stdout: write, stderr: write})
+  // SAVE references the attachment by name. Populate the same path before
+  // RESTORE, and check the drive is still write-locked at every refill.
+  if (disk) vm.FS.writeFile('/rl02.dsk', disk)
   if (checkpoint) vm.FS.writeFile('/previous.sav', checkpoint)
   vm.FS.writeFile('/trace.ini', commands.join('\n'))
   if (vm.callMain(['/trace.ini'])) throw Error('SIMH command script failed')
+  if (disk && !/RL0\s+.*attached to \/rl02\.dsk, read only, on line\s+write locked, RL02/.test(output))
+    throw Error('SIMH could not mount the RL02 image read-only')
 
   const frames = []
   let registers = {}, status, instruction
@@ -41,14 +58,14 @@ async function capture(count, bytes, checkpoint) {
       status = stop[1]
       instruction = stop[2]
     }
-    const field = line.match(/^(R[0-5]|SP|PC|PSW|500):\s+([0-7]+)/)
+    const field = line.match(/^(R[0-5]|SP|PC|PSW|RLCS|RLBA|RLDA|RLMP|500):\s+([0-7]+)/)
     if (!field) continue
     const value = parseInt(field[2], 8)
     if (field[1] !== '500') {
       registers[field[1].toLowerCase()] = value
       continue
     }
-    if (Object.keys(registers).length !== 9 || (frames.length && !status)) throw Error('Incomplete SIMH register trace')
+    if (Object.keys(registers).length !== (disk ? 13 : 9) || (frames.length && !status)) throw Error('Incomplete SIMH register trace')
     frames.push({registers, status, instruction, ram: value})
     if (status && status !== 'Step expired') break
     registers = {}
@@ -64,7 +81,11 @@ async function capture(count, bytes, checkpoint) {
 export async function createPdp11(id, bytes, emit, options = {}) {
   if (id !== 'pdp11') throw Error('Unknown PDP-11 processor')
   if (!bytes.length || bytes.length > 8192 || bytes.length % 2) throw Error('Choose complete PDP-11 words up to 8192 bytes')
-  let {frames, save} = await capture(batchSize, bytes)
+  const {diskImage} = options
+  if (diskImage !== undefined && (!(diskImage instanceof Uint8Array) || diskImage.length !== RL02_BYTES))
+    throw Error('Expected a ' + RL02_BYTES + ' byte raw RL02 disk image')
+  const disk = diskImage && Uint8Array.from(diskImage)
+  let {frames, save} = await capture(batchSize, bytes, null, disk)
   let index = 0, offset = 0
   return {
     pc: () => frames[index].registers.pc,
@@ -78,7 +99,7 @@ export async function createPdp11(id, bytes, emit, options = {}) {
       const remaining = frames.length - index - 1
       if (!save || limit <= remaining) return
       const count = Math.max(batchSize, Math.min(1024, limit - remaining))
-      const next = await capture(count, null, save)
+      const next = await capture(count, null, save, disk)
       const prior = frames.at(-1)
       const restored = next.frames[0]
       if (prior.ram !== restored.ram ||

@@ -8,7 +8,7 @@ Try **Instruction trace → Run** twice, then select step 2. RAM at $4000 goes b
 
 ## Downloads
 
-[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.7.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.7.0)
+[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.8.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.8.0)
 
 The portable ZIP needs Node for the CLI or a local web server for the GUI. The Mac preview bundles Node. From its extracted directory, run `./crispemu gui` or `./crispemu countdown 8`. It is a terminal launcher with a browser interface and is unsigned. Use the source or portable build if macOS blocks it.
 
@@ -96,12 +96,32 @@ node crispemu.js lab --cpu i8085 --hex '3E 2A 32 00 20 76' --watch 2000 --memory
 node crispemu.js lab --cpu atmega328p --input PB0=1 --hex '03 B1 05 B9 FF CF'
 node crispemu.js lab --cpu rv32uart --input 41 --hex 'B7 00 00 10 03 C5 00 00 23 80 A0 00 73 00 10 00'
 node crispemu.js lab --cpu pdp11
+node crispemu.js lab --cpu pdp11 --disk rl02.img
+node crispemu.js lab --cpu esp32c3 --firmware app.bin
+node crispemu.js lab --cpu esp32 --firmware reset.elf
+node crispemu.js lab --cpu i8085 --hex 'DB 01 D3 02 76' --input IN01=2A
+node crispemu.js lab --cpu cdp1802 --hex '34 03 00 7B 00' --input EF1=1
 ```
 
 The debugger offers next-instruction text on the functional real-mode x86
 boards, Z80 machines, MCS-48, CP1, 6507 ROM and captured PDP-11 steps.
 ESP32 accepts hex UART0 input and exposes counters and UART events.
 Classic ESP32 starts raw LX6 code at 0x40000400 without vendor ROM services.
+
+Use the dedicated firmware picker or `--firmware` for direct image entry.
+Classic ESP32 expects a little-endian Xtensa ELF32 ROM containing the reset
+entry. C3, C5, C6, P4 and S3 take an ESP application BIN for the selected
+chip. Appended SHA-256 checks require localhost or HTTPS in the browser.
+Full flash dumps, signed trailers, framework startup and bootloader services
+are outside this route. Raw binaries still use **Open binary**. The API
+accepts `{firmware: true}`. Unload returns to the previous raw code.
+
+8085 accepts hex input ports 00–FF (`IN01=2A`) and interrupts `TRAP`,
+`RST55`, `RST65` and `RST75`. Send an enabled interrupt to wake HLT.
+CDP1802 accepts ports 1–7, switch levels (`EF1=1` through `EF4=1`) and
+`DMA=2A` to write a byte at R0, increment R0 and wake IDL. Use Reset to
+initialize the input field before the first instruction.
+
 ATmega accepts a decimal byte with `RX=65` on its first USART or
 `RX3=65` on USART3 where present. The model supports one outgoing frame
 per port and no 9-bit mode, double buffering or electrical serial pins.
@@ -111,6 +131,13 @@ PDP-11/45 buffers up to 256 SIMH steps initially. The GUI, CLI and
 for one additional batch of up to 1024 steps per call. Synchronous calls
 stop at the buffer boundary. Reset starts over. The RAM 0500 event
 uses octal notation. The debugger address controls always use hex.
+
+Mount a raw 10 MiB RL02 image with the PDP-11 disk picker, `--disk`,
+or the API option `diskImage`. The built-in disk program clears the volume
+check, reads sector zero via RL11 DMA into octal 02000 and copies the first
+little-endian word into R0 and RAM 0500. You can also supply your own
+program alongside the disk. Media stay read-only across checkpoint restores.
+This exercises the controller without booting an operating system.
 
 For repeated bounded execution use `session.advance(1000)` to return the
 stop reason and `session.snapshot()` when the host needs updated state.

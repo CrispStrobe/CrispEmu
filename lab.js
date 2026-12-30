@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import {computerProfiles, createComputer} from './computers.js'
-import {esp32Profiles, createEsp32} from './esp32.js'
+import {esp32ImageLimit, esp32Profiles, createEsp32} from './esp32.js'
 import {pdp11Profiles, createPdp11} from './pdp11.js'
 import {debuggerFor} from './debugger.js'
 import {avrFlashSize, avrProfiles, createAvr} from './avr.js'
@@ -75,6 +75,15 @@ async function make8051(id, bytes, emit) {
   }
 }
 
+function drivePort(ports, value, first) {
+  const match = /^IN([0-9a-f]{1,2})=([0-9a-f]{2})$/i.exec(value)
+  if (!match) return false
+  const port = parseInt(match[1], 16)
+  if (port < first || port >= ports.length) throw Error('Input port out of range')
+  ports[port] = parseInt(match[2], 16)
+  return true
+}
+
 async function machine(id, bytes, emit, options) {
   if (!isWired(id) && (options.phase || options.disconnect || options.solver != null || options.hold != null)) throw Error('Choose a wired x86 processor')
   if (Object.hasOwn(pdp11Profiles, id)) return createPdp11(id, bytes, emit, options)
@@ -94,8 +103,15 @@ async function machine(id, bytes, emit, options) {
     cpu.mem.set(bytes)
     return {
       pc: () => cpu.pc, memory: () => cpu.mem,
+      input(value) {
+        if (drivePort(cpu.ioInputs, value, 0)) return
+        if (!/^(trap|rst[567]5)$/i.test(value)) throw Error('Use IN01=2A, TRAP, RST55, RST65 or RST75')
+        cpu.raiseInterrupt(value.toLowerCase())
+      },
       step() {
         cpu.step()
+        for (const irq of cpu.interruptLog) emit(irq.kind.toUpperCase(), irq.vector)
+        cpu.interruptLog.length = 0
         if (cpu.fault) throw Error(cpu.fault)
         cpu.busTrace.length = cpu.ioWrites.length = cpu.memWrites.length = 0
         if (cpu.halted) return 'halted'
@@ -110,6 +126,13 @@ async function machine(id, bytes, emit, options) {
     cpu.start(0)
     return {
       pc: () => cpu.r[cpu.p], memory: () => cpu.mem,
+      input(value) {
+        if (drivePort(cpu.inPorts, value, 1)) return
+        const flag = /^EF([1-4])=([01])$/i.exec(value)
+        if (flag) return cpu.setEF(Number(flag[1]), Number(flag[2]))
+        if (/^DMA=[0-9a-f]{2}$/i.test(value)) return cpu.dmaIn(parseInt(value.slice(4), 16))
+        throw Error('Use EF1=1, IN1=2A or DMA=2A')
+      },
       step() {
         cpu.step()
         cpu.outEvents.length = 0
@@ -167,6 +190,8 @@ async function machine(id, bytes, emit, options) {
 }
 
 export function inputPrompt(id) {
+  if (id === 'i8085') return 'IN01=2A, TRAP, RST55, RST65 or RST75'
+  if (id === 'cdp1802') return 'IN1=2A, EF1=1 or DMA=2A'
   if (Object.hasOwn(avrProfiles, id)) return 'Drive PB0=1 or send RX=65'
   if (Object.hasOwn(esp32Profiles, id)) return 'UART0 byte (00–FF)'
   if (id === 'm6809' || id === 'searle') return 'ACIA byte (00–FF)'
@@ -176,16 +201,25 @@ export function inputPrompt(id) {
   if (id.startsWith('spectrum')) return 'Keys (caps z, enter or release)'
 }
 
-export const imageLimit = id => avrFlashSize(id) ?? 65536
+export function imageLimit(id, firmware = false) {
+  if (firmware) {
+    const limit = esp32ImageLimit(id)
+    if (!limit) throw Error('Firmware images require an ESP32 profile')
+    return limit
+  }
+  return avrFlashSize(id) ?? 65536
+}
 
 export async function createLab(id, bytes, options = {}) {
   if (!Object.hasOwn(profiles, id)) throw Error('Unknown processor')
-  if ((options.system || options.diskImage !== undefined) && id !== 'cpm64k') throw Error('System image requires the CP/M 64K board')
+  if ((options.system || (options.diskImage !== undefined && id !== 'pdp11')) && id !== 'cpm64k') throw Error('System image requires the CP/M 64K board')
   if (options.decodeCache === false && !['rv32', 'rv32uart'].includes(id)) throw Error('Uncached execution requires RV32')
+  if (options.firmware !== undefined && typeof options.firmware !== 'boolean') throw Error('Expected boolean firmware option')
+  const maxBytes = imageLimit(id, options.firmware)
   const listing = typeof bytes === 'string'
   if (listing && (!Object.hasOwn(listings, id) || !bytes.trim() || bytes.length > 65536))
     throw Error('Use a nonempty CARDIAC or Microtronic listing up to 65536 characters')
-  if (!listing && (!(bytes instanceof Uint8Array) || !bytes.length || bytes.length > imageLimit(id))) throw Error('Choose 1–' + imageLimit(id) + ' bytes')
+  if (!listing && (!(bytes instanceof Uint8Array) || !bytes.length || bytes.length > maxBytes)) throw Error('Choose 1–' + maxBytes + ' bytes')
   const original = listing ? bytes : Uint8Array.from(bytes)
   let steps = 0, reason = 'ready', fault
   const events = []
@@ -221,7 +255,8 @@ export async function createLab(id, bytes, options = {}) {
     },
     advance(limit = 100) { return execute(limit, prepare()) },
     input(value) {
-      if (!cpu.input || (inputPrompt(id) ? !['ready', 'limit', 'breakpoint', 'watchpoint'].includes(reason) : reason !== 'waiting')) throw Error('No input requested')
+      const wake = (id === 'i8085' && reason === 'halted') || (id === 'cdp1802' && reason === 'waiting')
+      if (!cpu.input || (!wake && (inputPrompt(id) ? !['ready', 'limit', 'breakpoint', 'watchpoint'].includes(reason) : reason !== 'waiting'))) throw Error('No input requested')
       cpu.input(String(value).trim())
       reason = 'ready'
     },

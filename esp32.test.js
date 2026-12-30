@@ -48,3 +48,79 @@ test('C5 reports binary UART bytes, including repeated values and zero', async (
   assert.equal(cpu.read().registers.uart0, 0)
   assert.equal(cpu.step(), 'halted')
 })
+
+const firmware = {firmware: true}
+
+import {c3App} from './tools/esp-app-fixture.mjs'
+
+test('direct ESP application boot uses the declared entry and initialized data segment', async () => {
+  const events = []
+  const cpu = await createEsp32('esp32c3', c3App(), (...event) => events.push(event), firmware)
+  assert.deepEqual(cpu.read().firmware, {format: 'esp-app', entry: 0x40380040, segments: 2, hash: false})
+  for (let i = 0; i < 4; i++) cpu.step()
+  assert.deepEqual(events, [['UART0', 0xa5]])
+  assert.equal(cpu.step(), 'halted')
+})
+
+test('ESP application boot checks chip, segment boundaries, entry, length and integrity', async () => {
+  const app = c3App()
+  const run = bytes => createEsp32('esp32c3', bytes, assert.fail, firmware)
+  await assert.rejects(run(app.with(0, 0)), /application image/)
+  await assert.rejects(run(app.with(12, 9)), /chip ID/)
+  await assert.rejects(run(app.with(1, 0)), /header/)
+  await assert.rejects(run(app.with(4, 0)), /entry point/)
+  await assert.rejects(run(app.with(43, 0xff)), /segment length/)
+  await assert.rejects(run(app.subarray(0, 40)), /segment header/)
+  await assert.rejects(run(app.subarray(0, 77)), /trailing data/)
+  await assert.rejects(run(app.with(32, 1)), /checksum/)
+  const hashed = new Uint8Array(112)
+  hashed.set(app.with(23, 1))
+  hashed.set(new Uint8Array(await crypto.subtle.digest('SHA-256', hashed.subarray(0, 80))), 80)
+  assert.equal((await run(hashed)).read().firmware.hash, true)
+  await assert.rejects(run(hashed.with(111, hashed[111] ^ 1)), /SHA-256/)
+  await assert.rejects(run(new Uint8Array(0xf0001)), /983040/)
+})
+
+test('ESP32 ROM ELF executes its reset segment and rejects inconsistent headers', async () => {
+  const rom = parseBytes(
+    '7F 45 4C 46 01 01 01 00 00 00 00 00 00 00 00 00 02 00 5E 00 01 00 00 00 ' +
+    '00 04 00 40 34 00 00 00 00 00 00 00 00 00 00 00 34 00 20 00 01 00 28 00 00 00 00 00 ' +
+    '01 00 00 00 54 00 00 00 00 04 00 40 00 04 00 40 14 00 00 00 14 00 00 00 05 00 00 00 04 00 00 00 ' +
+    '06 01 00 00 00 00 F4 3F 21 FF FF 32 A0 41 32 62 00 06 FF FF')
+  const events = []
+  const run = bytes => createEsp32('esp32', bytes, (...event) => events.push(event), firmware)
+  const cpu = await run(rom)
+  assert.equal(rom[46], 40)
+  assert.equal(cpu.read().firmware.format, 'xtensa-rom-elf')
+  for (let i = 0; i < 4; i++) cpu.step()
+  assert.deepEqual(events, [['UART0', 65]])
+  await assert.rejects(run(rom.with(18, 243)), /Xtensa ELF32/)
+  await assert.rejects(run(rom.with(44, 255)), /program table/)
+  await assert.rejects(run(rom.with(24, 4)), /reset vector/)
+  await assert.rejects(run(rom.with(76, 4)), /reset vector/)
+  await assert.rejects(run(rom.subarray(0, 100)), /load segment/)
+})
+
+test('C5, C6, P4 and S3 load RAM application images larger than the raw limit', async () => {
+  for (const [id, chip, entry] of [
+    ['esp32c5', 23, 0x40800020], ['esp32c6', 13, 0x40800020],
+    ['esp32p4', 18, 0x4ff00020], ['esp32s3', 9, 0x40380020]
+  ]) {
+    const bytes = new Uint8Array(65536 + 48)
+    const header = new DataView(bytes.buffer)
+    bytes.set([0xe9, 1])
+    header.setUint32(4, entry, true)
+    header.setUint16(12, chip, true)
+    header.setUint32(24, entry, true)
+    header.setUint32(28, 65536, true)
+    const code = parseBytes(esp32Profiles[id][1])
+    bytes.set(code, 32)
+    bytes[bytes.length - 1] = code.reduce((sum, byte) => sum ^ byte, 0xef)
+    const events = []
+    const cpu = await createEsp32(id, bytes, (...event) => events.push(event), firmware)
+    assert.equal(cpu.read().firmware.entry, entry)
+    for (let i = 0; i < 4; i++) if (cpu.step()) break
+    assert.deepEqual(events, [['UART0', 42]], id)
+    await assert.rejects(createEsp32(id, bytes, assert.fail), /65536/)
+  }
+})

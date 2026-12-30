@@ -10,6 +10,7 @@ self.onmessage = async ({data}) => {
     if (data.bytes !== undefined) {
       const {createLab} = await import('./lab.js')
       session = await createLab(data.id, data.bytes, data.options)
+      if (data.id === 'pdp11') self.postMessage({initialized: true})
     }
     if (data.input !== undefined) {
       try { session.input(data.input) }

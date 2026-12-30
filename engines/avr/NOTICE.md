@@ -22,7 +22,9 @@ separates PCICR enables from PCMSK pin selection, and preserves unrelated
 timer flags on write-one-to-clear. Timing follows AVR8js instruction
 boundaries. Interrupt latency and simultaneous event ordering are approximate.
 Timer input capture and asynchronous operation are outside the model.
-Other profiles include GPIO and USARTs without timers or pin interrupts.
+16U4 and 32U4 expose timers 0, 1 and 3, INT0–3 and INT6. High-speed
+Timer4 is absent. 640, 1280, 1281, 2560 and 2561 expose timers 0–5
+and INT0–7. Both families implement PORTB pin-change interrupts only.
 All profiles service due clock events before choosing an interrupt vector,
 allow one instruction after SEI and RETI, and account for four interrupt
 entry cycles (five for three-byte return addresses).

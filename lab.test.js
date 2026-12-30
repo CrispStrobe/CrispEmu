@@ -273,3 +273,54 @@ test('ATmega2560 can jump beyond 64 KiB without relaxing limits for other target
   await assert.rejects(createLab('atmega328p', bytes))
   assert.equal(imageLimit('8051'), 65536)
 })
+
+test('8085 input latches persist through reads and vectored interrupts wake HLT', async () => {
+  for (const [irq, vector] of [['TRAP', 0x24], ['RST55', 0x2c], ['RST65', 0x34], ['RST75', 0x3c]]) {
+    const bytes = new Uint8Array(65)
+    bytes.set(parseBytes('DB FF D3 01 FB 00 76'))
+    bytes.set(parseBytes('DB FF D3 02 76'), vector)
+    const s = await createLab('i8085', bytes)
+    s.input('INFF=BA')
+    assert.equal(s.run().reason, 'halted')
+    assert.throws(() => s.input('RST85'))
+    s.input(irq)
+    const result = s.run()
+    assert.equal(result.reason, 'halted')
+    assert.deepEqual(result.events.map(e => [e.port, e.value]), [['OUT 1', 186], [irq, vector], ['OUT 2', 186]])
+  }
+})
+
+test('8085 keeps disabled maskable interrupts pending and accepts TRAP', async () => {
+  const s = await createLab('i8085', parseBytes('76'))
+  s.run()
+  s.input('RST75')
+  assert.equal(s.run().reason, 'halted')
+  s.input('trap')
+  assert.equal(s.run(1).registers.pc, 0x24)
+})
+
+test('1802 flag branches select port input and DMA wakes IDL at the next R0', async () => {
+  const s = await createLab('cdp1802', parseBytes('34 03 00 69 00 00 7B 00'))
+  assert.throws(() => s.input('IN0=23'))
+  assert.throws(() => s.input('IN8=23'))
+  s.input('IN1=00')
+  s.input('EF1=1')
+  assert.equal(s.run().registers.pc, 5)
+  s.input('DMA=42')
+  const result = s.run(2, {memory:'5'})
+  assert.equal(result.memory.bytes[0], 0x42)
+  assert.equal(result.registers.q, 1)
+  assert.equal(result.reason, 'waiting')
+})
+
+test('firmware is explicit and restricted to ESP32 devices', async () => {
+  const {c3App} = await import('./tools/esp-app-fixture.mjs')
+  const s = await createLab('esp32c3', c3App(), {firmware: true})
+  const result = s.run()
+  assert.equal(result.firmware.entry, 0x40380040)
+  assert.equal(result.events[0].value, 165)
+  assert.equal(imageLimit('esp32c3'), 65536)
+  assert.equal(imageLimit('esp32c3', true), 0xf0000)
+  await assert.rejects(createLab('i8085', c3App(), {firmware:true}), /ESP32/)
+  await assert.rejects(createLab('esp32c3', c3App(), {firmware:'false'}), /boolean/)
+})

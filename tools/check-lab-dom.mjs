@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Optional DOM integration probe. Pass an extracted portable directory.
 // Supply jsdom externally. No browser startup, network, or npm install.
+import {c3App} from './esp-app-fixture.mjs'
 import {createRequire} from 'node:module'
 import {resolve, join} from 'node:path'
 import {pathToFileURL} from 'node:url'
@@ -108,6 +109,27 @@ for (const o of Array.from($('cpu').options)) {
   $('bytes').oninput();await click('reset')
   $('answer').value='A5';$('reply').dispatchEvent(new window.Event('submit',{cancelable:true}));await done
   assert.ok($('events').textContent.includes('UART0  $A5'))
+ }
+ if(o.value==='esp32c3' || o.value==='pdp11'){
+  const pdp=o.value==='pdp11'
+  const data=pdp?new Uint8Array(10485760):c3App()
+  if(pdp) data.set([42,0])
+  const original=$('bytes').value
+  const mount=async image=>$('extra-file').onchange({target:{files:[{
+    name:'example',size:image.byteLength,arrayBuffer:async()=>image.buffer
+  }]}})
+  await mount(data)
+  assert.equal($('file').disabled,!pdp)
+  await click('run')
+  assert.match($('events').textContent,pdp?/RAM 0500  \$2A/:/UART0  \$A5/)
+  if(!pdp) assert.match($('status').value,/esp-app/)
+  const state=$('status').value
+  await mount(new Uint8Array(0))
+  assert.ok($('error').textContent)
+  assert.equal($('status').value,state)
+  $('eject').click()
+  assert.equal($('file').disabled,false)
+  assert.equal($('bytes').value,original)
  }
  console.log(o.value)
 }

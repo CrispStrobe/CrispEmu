@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {createPdp11, pdp11Profiles} from './pdp11.js'
+import {createPdp11, pdp11Profiles, RL02_BYTES, rl02Demo} from './pdp11.js'
 import {parseBytes} from './trace.js'
 
 test('SIMH records the MOV operand, RAM change and HALT as separate steps', async () => {
@@ -39,4 +39,32 @@ test('SIMH restores a loop across batches without duplicating writes', async () 
 
 test('PDP-11 loader requires whole words within the trace memory limit', async () => {
   for (const count of [1, 8194]) await assert.rejects(createPdp11('pdp11', new Uint8Array(count), assert.fail), /words/)
+})
+
+test('RL02 media survives a refill and the RL11 transfers sector zero by DMA', async () => {
+  const diskImage = new Uint8Array(RL02_BYTES)
+  diskImage.set([0x2a, 0x07])
+  const output = []
+  // MOV #255,R2 / SOB R2,1. The controller runs only after a restore.
+  const bytes = parseBytes('C2 15 FF 00 81 7E ' + rl02Demo)
+  const cpu = await createPdp11('pdp11', bytes, (...event) => output.push(event), {diskImage})
+  diskImage.fill(0)
+  for (let i = 0; i < 256; i++) assert.equal(cpu.step(), undefined)
+  assert.equal(cpu.needsBatch(), true)
+  await cpu.prepareRun(100)
+  let stop
+  for (let i = 0; !stop && i < 100; i++) stop = cpu.step()
+  assert.equal(stop, 'halted')
+  const {registers} = cpu.read()
+  assert.equal(registers.rlcs & 0x8080, 0x80) // controller ready, no error
+  assert.equal(registers.rlba, 0o2400) // 256 bytes from octal 2000
+  assert.equal(registers.rlda, 1)
+  assert.equal(registers.rlmp, 0)
+  assert.equal(registers.r0, 0x072a)
+  assert.deepEqual(output, [['RAM 0500', 0x072a]])
+})
+
+test('RL02 rejects truncated media before starting SIMH', async () => {
+  await assert.rejects(createPdp11('pdp11', parseBytes(rl02Demo), assert.fail,
+    {diskImage: new Uint8Array(256)}), /10485760.*RL02/)
 })

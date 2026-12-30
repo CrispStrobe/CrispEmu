@@ -250,3 +250,59 @@ test('double-speed receive queues a second byte until firmware reads the first',
   for (let i = 0; i < 41; i++) cpu.step()
   assert.equal(cpu.read().registers.r17, 23)
 })
+
+for (const id of ['atmega16u4', 'atmega32u4', 'atmega640', 'atmega1280', 'atmega1281', 'atmega2560', 'atmega2561']) {
+  test(id + ' has the correct timer banks and dispatches Timer0 compare A', async () => {
+    // OCR0A = 3, TIMSK0 = OCIE0A, TCCR0B = 1, SEI, RJMP .
+    const bytes = Uint8Array.of(3, 0xe0, 7, 0xbd, 2, 0xe0, 0, 0x93, 0x6e, 0, 1, 0xe0, 5, 0xbd, 0x78, 0x94, 0xff, 0xcf)
+    const cpu = await createAvr(id, bytes)
+    for (let i = 0; i < 8; i++) cpu.step()
+    const {registers} = cpu.read()
+    assert.equal(registers.pc, 42)
+    assert.deepEqual(Object.keys(registers).filter(key => key.startsWith('tcnt')),
+      id.endsWith('u4') ? ['tcnt0', 'tcnt1', 'tcnt3'] : ['tcnt0', 'tcnt1', 'tcnt2', 'tcnt3', 'tcnt4', 'tcnt5'])
+  })
+
+  test(id + ' routes PE6 to INT6 through EICRB', async () => {
+    // EICRB = 0x30, EIMSK = 0x40, SEI, RJMP .
+    const cpu = await createAvr(id, Uint8Array.of(0, 0xe3, 0, 0x93, 0x6a, 0, 0, 0xe4, 0x0d, 0xbb, 0x78, 0x94, 0xff, 0xcf))
+    for (let i = 0; i < 6; i++) cpu.step()
+    assert.equal(cpu.read().registers.pc, 6)
+    cpu.input('PE6=1')
+    assert.equal(cpu.read().registers.eifr, 0x40)
+    cpu.step()
+    assert.equal(cpu.read().registers.pc, 14)
+  })
+}
+
+test('U4 Timer3 compare A toggles PC6', async () => {
+  // DDRC = 64, TCCR3A = 64, OCR3A = 3, TCCR3B = 1, RJMP .
+  const bytes = Uint8Array.of(0, 0xe4, 7, 0xb9, 0, 0x93, 0x90, 0, 3, 0xe0, 0, 0x93, 0x98, 0,
+    1, 0xe0, 0, 0x93, 0x91, 0, 0xff, 0xcf)
+  const events = []
+  const cpu = await createAvr('atmega32u4', bytes, (...event) => events.push(event))
+  for (let i = 0; i < 9; i++) cpu.step()
+  assert.deepEqual(events, [['PORTC', 64]])
+  assert.equal(cpu.read().registers.pinc, 64)
+})
+
+test('Timer5 compare C can enable a pending interrupt on the extended register bank', async () => {
+  // OCR5C = 3, TCCR5B = 1, four NOPs, TIMSK5 = 8, SEI, RJMP .
+  const bytes = Uint8Array.of(3, 0xe0, 0, 0x93, 0x2c, 1, 1, 0xe0, 0, 0x93, 0x21, 1,
+    0, 0, 0, 0, 0, 0, 0, 0, 8, 0xe0, 0, 0x93, 0x73, 0, 0x78, 0x94, 0xff, 0xcf)
+  const cpu = await createAvr('atmega2560', bytes)
+  for (let i = 0; i < 8; i++) cpu.step()
+  assert.equal(cpu.read().registers.tifr5, 8)
+  for (let i = 0; i < 4; i++) cpu.step()
+  assert.equal(cpu.read().registers.pc, 98)
+  assert.equal(cpu.read().registers.tifr5, 0)
+})
+
+test('large Mega PCINT0 uses the PORTB mask and vector 9', async () => {
+  const cpu = await createAvr('atmega1281',
+    Uint8Array.of(1, 0xe0, 0, 0x93, 0x6b, 0, 0, 0x93, 0x68, 0, 0x78, 0x94, 0xff, 0xcf))
+  for (let i = 0; i < 4; i++) cpu.step()
+  cpu.input('PB0=1')
+  cpu.step()
+  assert.equal(cpu.read().registers.pc, 18)
+})

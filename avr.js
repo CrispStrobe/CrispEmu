@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // USART channel -> RX vector number. UDRE and TX follow RX.
 const small = {start: 0x100, ports: {B: 255, C: 0x7f, D: 255}, serial: {0: 18}}
-const usb = {start: 0x100, ports: {B: 255, C: 0xc0, D: 255, E: 0x44, F: 0xf3}, serial: {1: 25}}
+const usb = {u4: true, start: 0x100, ports: {B: 255, C: 0xc0, D: 255, E: 0x44, F: 0xf3}, serial: {1: 25}}
 const mega1 = {start: 0x200, sram: 8192, serial: {0: 25, 1: 36},
   ports: {A: 255, B: 255, C: 255, D: 255, E: 255, F: 255, G: 0x3f}}
 const mega0 = {...mega1, serial: {...mega1.serial, 2: 51, 3: 54},
@@ -27,28 +27,87 @@ export const avrProfiles = Object.fromEntries(Object.entries(chips).map(([id, ch
     'Load little-endian words at PC 0. Set DDRB, write 42 to PORTB and loop. Drive PB0=1 or queue a serial byte with RX=65.']]))
 
 // AVR8js supplies two-word interrupt vectors. The 48 and 88 use one word.
-function interruptPort(config, stride) {
+function interruptPort(gpio, letter, chip) {
+  const config = gpio['port' + letter + 'Config']
   const {pinChange, externalInterrupts} = config
-  return {...config,
-    pinChange: {...pinChange, pinChangeInterrupt: pinChange.pinChangeInterrupt / 2 * stride},
-    externalInterrupts: externalInterrupts.map(i => i && {...i, interrupt: i.interrupt / 2 * stride})}
+  if (chip.stride) {
+    return {...config,
+      pinChange: {...pinChange, pinChangeInterrupt: pinChange.pinChangeInterrupt / 2 * chip.stride},
+      externalInterrupts: externalInterrupts.map(i => i && {...i, interrupt: i.interrupt / 2 * chip.stride})}
+  }
+
+  // U4 and large Mega parts have INT0..3 on PD0..3. EICRB describes
+  // INT4..7 on PE4..7, of which only INT6 exists on U4.
+  const port = {...config, pinChange: undefined, externalInterrupts: []}
+  if (letter === 'B') port.pinChange = {...gpio.PCINT0, pinChangeInterrupt: 18}
+  const indices = letter === 'D' ? [0, 1, 2, 3] :
+    letter === 'E' ? (chip.u4 ? [6] : [4, 5, 6, 7]) : []
+  for (const index of indices) {
+    port.externalInterrupts[index] = {...gpio.INT0, index, interrupt: (index + 1) * 2,
+      EICR: index < 4 ? 0x69 : 0x6a, iscOffset: (index % 4) * 2}
+  }
+  return port
 }
 
-async function attachTimers(cpu, stride, addresses) {
-  const {AVRTimer, timer0Config, timer1Config, timer2Config} = await import('./engines/avr/timer.js')
-  return [timer0Config, timer1Config, timer2Config].map((source, i) => {
-    const config = {...source}
-    for (const key of ['captureInterrupt', 'compAInterrupt', 'compBInterrupt', 'ovfInterrupt'])
-      config[key] = source[key] / 2 * stride
+// Timer numbers, registers and vector numbers follow avr-libc iomxx0_1
+// and iom16u4/iom32u4. Output maps follow cw-board src/avr-chips.js.
+function timerConfigs(chip, gpio, {timer0Config, timer1Config, timer2Config}) {
+  if (chip.stride) {
+    return [timer0Config, timer1Config, timer2Config].map(source => {
+      const config = {...source}
+      for (const key of ['captureInterrupt', 'compAInterrupt', 'compBInterrupt', 'ovfInterrupt'])
+        config[key] = source[key] / 2 * chip.stride
+      return config
+    })
+  }
+  const {u4} = chip
+  const port = letter => chip.ports[letter] ? gpio['port' + letter + 'Config'].PORT : 0
+  function wide(number, base, vector, letter, pin) {
+    // Only OC3A is routed to a pin on U4, though all three channels can interrupt.
+    const extraPins = u4 && number === 3 ? 0 : port(letter)
+    return {...timer1Config, TIFR: 0x35 + number, TIMSK: 0x6e + number,
+      TCCRA: base, TCCRB: base + 1, TCCRC: base + 2, TCNT: base + 4, ICR: base + 6,
+      OCRA: base + 8, OCRB: base + 10, OCRC: base + 12, OCFC: 8, OCIEC: 8,
+      captureInterrupt: vector * 2, compAInterrupt: (vector + 1) * 2,
+      compBInterrupt: (vector + 2) * 2, compCInterrupt: (vector + 3) * 2,
+      ovfInterrupt: (vector + 4) * 2,
+      compPortA: port(letter), compPinA: pin,
+      compPortB: extraPins, compPinB: pin + 1,
+      compPortC: extraPins, compPinC: pin + 2,
+      externalClockPort: number === 1 ? port('D') : 0, externalClockPin: 6}
+  }
+  const timers = [
+    {...timer0Config, compAInterrupt: 42, compBInterrupt: 44, ovfInterrupt: 46,
+      compPortA: port('B'), compPinA: 7, compPortB: port(u4 ? 'D' : 'G'), compPinB: u4 ? 0 : 5,
+      externalClockPin: 7},
+    wide(1, 0x80, 16, 'B', 5)
+  ]
+  if (u4) {
+    // Timer2 is absent. High-speed Timer4 has a different register layout.
+    timers[3] = wide(3, 0x90, 31, 'C', 6)
+  } else {
+    timers.push({...timer2Config, compAInterrupt: 26, compBInterrupt: 28, ovfInterrupt: 30,
+      compPinA: 4, compPortB: port('H'), compPinB: 6},
+      wide(3, 0x90, 31, 'E', 3), wide(4, 0xa0, 41, 'H', 3), wide(5, 0x120, 46, 'L', 3))
+  }
+  return timers
+}
+
+async function attachTimers(cpu, chip, gpio, addresses) {
+  const supplier = await import('./engines/avr/timer.js')
+  return timerConfigs(chip, gpio, supplier).map((config, i) => {
     addresses['tifr' + i] = config.TIFR
     addresses['timsk' + i] = config.TIMSK
-    const timer = new AVRTimer(cpu, config)
-    // Clearing one flag must preserve all other pending flags.
-    const clear = cpu.writeHooks[config.TIFR]
+    const timer = new supplier.AVRTimer(cpu, config)
+    // The supplier's enable and flag hooks omit compare C. Handle all
+    // supported channels together and preserve unrelated flags on writes.
+    const sources = [timer.OVF, timer.OCFA, timer.OCFB]
+    if (config.OCRC) sources.push(timer.OCFC)
+    cpu.writeHooks[config.TIMSK] = value => {
+      for (const source of sources) cpu.updateInterruptEnable(source, value)
+    }
     cpu.writeHooks[config.TIFR] = value => {
-      const flags = cpu.data[config.TIFR]
-      clear(value)
-      cpu.data[config.TIFR] = flags & ~value
+      for (const source of sources) cpu.clearInterruptByFlag(source, value)
       return true
     }
     return timer
@@ -118,7 +177,8 @@ function serviceClocks(cpu) {
 
 export async function createAvr(id, bytes, emit, options) {
   if (!Object.hasOwn(chips, id)) throw Error('Unknown AVR')
-  const {flash, sram, start, ports, stride} = chips[id]
+  const chip = chips[id]
+  const {flash, sram, start, ports} = chip
   if (bytes.length > flash) throw Error('Program exceeds ' + flash + ' bytes of flash')
   if (!bytes.length || bytes.length % 2) throw Error('Use complete 16-bit AVR words')
   const {CPU} = await import('./engines/avr/cpu.js')
@@ -130,13 +190,12 @@ export async function createAvr(id, bytes, emit, options) {
   const addresses = {}
   const inputs = {}
   for (const [letter, mask] of Object.entries(ports)) {
-    const config = gpio['port' + letter + 'Config']
+    const config = interruptPort(gpio, letter, chip)
     const {PIN, DDR, PORT} = config
-    const port = new gpio.AVRIOPort(cpu, stride ? interruptPort(config, stride) :
-      {PIN, DDR, PORT, externalInterrupts: []})
+    const port = new gpio.AVRIOPort(cpu, config)
     inputs[letter] = port
     // PCMSK selects individual pins. PCICR enables each interrupt group.
-    if (stride) delete cpu.writeHooks[config.pinChange.PCMSK]
+    if (config.pinChange) delete cpu.writeHooks[config.pinChange.PCMSK]
     port.addListener((value, previous) => {
       if (value !== previous) emit('PORT' + letter, value)
     })
@@ -147,14 +206,12 @@ export async function createAvr(id, bytes, emit, options) {
       cpu.writeHooks[address] = (value, ...args) => write(value & mask, ...args)
     }
   }
-  const serial = await attachSerial(cpu, chips[id], addresses, emit)
-  const timers = stride ? await attachTimers(cpu, stride, addresses) : []
-  if (stride) {
-    const {PCICR, PCIFR} = gpio.PCINT0
-    Object.assign(addresses, {pcicr: PCICR, pcifr: PCIFR, eimsk: gpio.INT0.EIMSK, eifr: gpio.INT0.EIFR})
-    cpu.writeHooks[PCICR] = value => {
-      for (const port of cpu.gpioPorts) cpu.updateInterruptEnable(port.PCINT, value)
-    }
+  const serial = await attachSerial(cpu, chip, addresses, emit)
+  const timers = await attachTimers(cpu, chip, gpio, addresses)
+  const {PCICR, PCIFR} = gpio.PCINT0
+  Object.assign(addresses, {pcicr: PCICR, pcifr: PCIFR, eimsk: gpio.INT0.EIMSK, eifr: gpio.INT0.EIFR})
+  cpu.writeHooks[PCICR] = value => {
+    for (const port of cpu.gpioPorts) if (port.PCINT) cpu.updateInterruptEnable(port.PCINT, value)
   }
   return {
     pc: () => cpu.pc, memory: () => cpu.data,
