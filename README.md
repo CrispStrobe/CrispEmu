@@ -8,7 +8,7 @@ Try **Instruction trace → Run** twice, then select step 2. RAM at $4000 goes b
 
 ## Downloads
 
-[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.32.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.32.0)
+[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.33.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.33.0)
 
 The portable ZIP needs Node for the CLI or a local web server for the GUI. The Mac preview bundles Node. From its extracted directory, run `./crispemu gui` or `./crispemu countdown 8`. It is a terminal launcher with a browser interface and is unsigned. Use the source or portable build if macOS blocks it.
 
@@ -288,8 +288,11 @@ existing ID and the bytes in the newly free data sectors. Scratch status
 reports the number of distinct files removed. `V0` or `VALIDATE` frees
 allocated blocks that belong to neither a file nor the directory on a
 supported writable D64. This also frees manually reserved blocks. The
-imported image stays intact. Physical IEC and raw block commands
-remain pending. The reader checks error maps for the directory
+imported image stays intact. For read-only sector access, open channel 2
+with `OPEN 2,8,2,"#"`, open the DOS command channel, and send
+`PRINT#15,"U1:2 0 18 0"` to read track 18 sector 0. `PRINT#15,"B-P:2,144"`
+positions the buffer at byte 144 for `GET#2`. Physical IEC and raw sector
+writes remain pending. The reader checks error maps for the directory
 and selected file on read-only images. See the
 [VICE D64 format reference](https://vice-emu.sourceforge.io/vice_17.html).
 

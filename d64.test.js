@@ -438,3 +438,20 @@ test('PRG data output validates the finished stream and keeps the previous progr
   writer.saveDataFile(name, Uint8Array.of(1, 8, 0xea, 0x60), 'replace', 'PRG')
   assert.deepEqual(openD64(writer.snapshot()).readPrg(1), Uint8Array.of(1, 8, 0xea, 0x60))
 })
+
+test('raw D64 sectors use each image geometry and return owned bytes', () => {
+  const {image, directory} = d64Fixture()
+  const disk = openD64(image)
+  const bam = directory - 256
+  const block = disk.readSector(18, 0)
+  assert.deepEqual(block, image.subarray(bam, bam + 256))
+  block.fill(0)
+  assert.deepEqual(disk.readSector(18, 0), image.subarray(bam, bam + 256))
+  assert.throws(() => disk.readSector(0, 0), /Invalid D64 sector/)
+  assert.throws(() => disk.readSector(18, -1), /Invalid D64 sector/)
+  assert.throws(() => disk.readSector(18, 19), /Invalid D64 sector/)
+  assert.throws(() => disk.readSector(36, 0), /Invalid D64 sector/)
+  assert.equal(openD64(d64Fixture(42).image).readSector(42, 16).length, 256)
+  const mapped = d64Fixture(35, true).image.with(174848, 2)
+  assert.throws(() => openD64(mapped).readSector(1, 0), /error map/)
+})

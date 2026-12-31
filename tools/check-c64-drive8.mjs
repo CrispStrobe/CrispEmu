@@ -271,7 +271,28 @@ try {
   ].join('\n'), ['--new-d64', 'WORK', '--save-d64', afterClall])
   assert.equal(reopened.drive8Save.error, undefined)
   assert.equal(decode(openD64(readFileSync(afterClall)).readSequential('NOTES')), 'NEW\r')
-  console.log('Packaged C64: directory, SEQ, USR and PRG I/O, DOS status, rename, copy, concatenate, scratch, both formats, validation, closing channels and write protection passed')
+  const blockRead = run([
+    '10 open7,8,2,"#":open15,8,15',
+    '20 print#15,"u1:2 0 18 0"',
+    '30 get#7,t$:poke49152,asc(t$)',
+    '40 print#15,"b-p:2,144"',
+    '50 get#7,t$:poke49153,asc(t$)',
+    '60 print#15,"b-p:2,255"',
+    '70 get#7,t$:poke49154,st', 'run', ''
+  ].join('\n'), ['--drive8', imagePath])
+  assert.deepEqual([blockRead.memory.c000, blockRead.memory.c001, blockRead.memory.c002], [18, 87, 64])
+  assert.equal(blockRead.drive8Dos.code, 0)
+
+  const invalidSector = run([
+    '10 open2,8,2,"#":open15,8,15',
+    '20 print#15,"u1:2 0 18 19"',
+    '30 input#15,e,m$,t,s',
+    '40 poke49152,e:poke49153,s', 'run', ''
+  ].join('\n'), ['--drive8', imagePath])
+  assert.deepEqual(invalidSector.drive8Dos, {command:'U1:2 0 18 19', code:66,
+    message:'ILLEGAL TRACK OR SECTOR', track:18, sector:19})
+  assert.deepEqual([invalidSector.memory.c000, invalidSector.memory.c001], [66, 19])
+  console.log('Packaged C64: directory, SEQ, USR and PRG I/O, DOS status, rename, copy, concatenate, scratch, both formats, validation, sector reads, closing channels and write protection passed')
 } finally {
   rmSync(scratch, {recursive: true, force: true})
 }
