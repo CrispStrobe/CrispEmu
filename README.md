@@ -8,7 +8,7 @@ Try **Instruction trace → Run** twice, then select step 2. RAM at $4000 goes b
 
 ## Downloads
 
-[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.31.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.31.0)
+[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.32.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.32.0)
 
 The portable ZIP needs Node for the CLI or a local web server for the GUI. The Mac preview bundles Node. From its extracted directory, run `./crispemu gui` or `./crispemu countdown 8`. It is a terminal launcher with a browser interface and is unsigned. Use the source or portable build if macOS blocks it.
 
@@ -273,7 +273,9 @@ Use `OPEN 2,8,2,"0:NOTES,A"` to append or `OPEN 2,8,2,"@0:NOTES,S,W"`
 to replace an unlocked SEQ file. Use `,U,A` and `,U,W` for USR append
 and replacement, or `,P,A` and `,P,W` for PRG. Append keeps the existing
 load address on PRG files. `CLOSE 2` commits the data. A second writer
-to the same filename is refused while the first channel is open. Unclosed output is discarded when the drive is
+to the same filename is refused while the first channel is open. Closing
+the DOS command channel closes the other drive 8 channels and commits
+valid pending writes. Unclosed output is discarded when the drive is
 unmounted or the machine stops. Use `OPEN 15,8,15` to read disk status with
 `INPUT#15,E,M$,T,S`. On a writable copy, `PRINT#15,"R0:NEW=OLD"` renames an
 unlocked file when data channels are closed. `I0` initializes the drive

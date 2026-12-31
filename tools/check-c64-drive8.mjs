@@ -228,7 +228,50 @@ try {
   ].join('\n'), ['--copy-d64', prgOutput, '--save-d64', conflict])
   assert.equal(duplicateWriter.drive8Open.error, 'Write file open')
   assert.deepEqual(readFileSync(conflict), savedProgram)
-  console.log('Packaged C64: directory, SEQ, USR and PRG I/O, DOS status, rename, copy, concatenate, scratch, both formats, validation and write protection passed')
+  const closed = join(scratch, 'closed-drive.d64')
+  const closeCommandChannel = run([
+    '10 open15,8,15',
+    '20 open2,8,2,"first,s,w"',
+    '30 print#2,"alpha"',
+    '40 open3,8,3,"second,u,w"',
+    '50 print#3,"beta"',
+    '60 close15',
+    '70 open2,8,2,"first,s,r"',
+    '80 input#2,t$:poke49152,asc(t$)',
+    '90 close2', 'run', ''
+  ].join('\n'), ['--new-d64', 'WORK', '--save-d64', closed])
+  assert.equal(closeCommandChannel.memory.c000, 65)
+  assert.equal(closeCommandChannel.drive8Save.sequence, 2)
+  const closedDisk = openD64(readFileSync(closed))
+  const decode = bytes => new TextDecoder().decode(bytes)
+  assert.equal(decode(closedDisk.readSequential('FIRST')), 'ALPHA\r')
+  assert.equal(decode(closedDisk.readDataFile('SECOND,U')), 'BETA\r')
+
+  const mixedClose = join(scratch, 'mixed-close.d64')
+  run([
+    '10 open15,8,15',
+    '20 open2,8,2,"bad,p,w"',
+    '30 print#2,chr$(1);chr$(8);',
+    '40 open3,8,3,"good,s,w"',
+    '50 print#3,"record"',
+    '60 close15', 'run', ''
+  ].join('\n'), ['--new-d64', 'WORK', '--save-d64', mixedClose])
+  const mixedDisk = openD64(readFileSync(mixedClose))
+  assert.equal(mixedDisk.fileCount, 1)
+  assert.equal(decode(mixedDisk.readSequential('GOOD')), 'RECORD\r')
+
+  const afterClall = join(scratch, 'clall.d64')
+  const reopened = run([
+    '10 open2,8,2,"notes,s,w"',
+    '20 print#2,"old"',
+    '30 sys65511',
+    '40 open2,8,2,"notes,s,w"',
+    '50 print#2,"new"',
+    '60 close2', 'run', ''
+  ].join('\n'), ['--new-d64', 'WORK', '--save-d64', afterClall])
+  assert.equal(reopened.drive8Save.error, undefined)
+  assert.equal(decode(openD64(readFileSync(afterClall)).readSequential('NOTES')), 'NEW\r')
+  console.log('Packaged C64: directory, SEQ, USR and PRG I/O, DOS status, rename, copy, concatenate, scratch, both formats, validation, closing channels and write protection passed')
 } finally {
   rmSync(scratch, {recursive: true, force: true})
 }
