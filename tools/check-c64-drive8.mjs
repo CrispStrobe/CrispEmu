@@ -23,13 +23,13 @@ try {
     ], {encoding: 'utf8', timeout: 90_000}))
   }
 
-  const loaded = run('load"run me",8\nrun\n')
+  const loaded = run('load"0:run me",8\nrun\n')
   const transfer = {filename: 'RUN ME', address: 0x0801, bytes: program.length - 2}
-  assert.deepEqual(loaded.drive8, transfer)
+  assert.deepEqual(loaded.drive8, {...transfer, filename: '0:RUN ME'})
   assert.equal(loaded.memory.c000, 42)
 
-  const match = run('load"run me",8\nverify"run me",8\n')
-  assert.deepEqual(match.drive8, {...transfer, verified: true})
+  const match = run('load"run me",8\nverify"0:run me",8\n')
+  assert.deepEqual(match.drive8, {...transfer, filename: '0:RUN ME', verified: true})
   assert.equal(match.memory['90'], 0x40)
   assert.equal(match.memory['806'], program[7])
 
@@ -41,7 +41,7 @@ try {
   const missing = run('verify"missing",8\n')
   assert.deepEqual(missing.drive8, {filename: 'MISSING', error: 'File not found'})
   const imagePath = join(scratch, 'new.d64')
-  const saved = run('10 poke49152,42\nsave"run me",8\nsave"run me",8\n',
+  const saved = run('10 poke49152,42\nsave"0:run me",8\nsave"run me",8\n',
     ['--new-d64', 'WORK', '--save-d64', imagePath])
   assert.deepEqual(saved.drive8Save, {filename: 'RUN ME', sequence: 2, error: 'File already exists'})
   const readBack = run('load"run me",8\nrun\nsave"readonly",8\n', ['--drive8', imagePath])
@@ -76,6 +76,14 @@ try {
   assert.deepEqual(sequential.drive8Open, {filename: 'TEXT,S,R', logicalFile: 2, bytes: records.length})
   assert.equal(sequential.memory.c000, 65)
   assert.equal(sequential.memory.c001, 76)
+  const overwritten = join(scratch, 'overwritten.d64')
+  const replacedPrg = run('10 poke49152,47\nsave"@0:run me",8\n', ['--copy-d64', imagePath, '--save-d64', overwritten])
+  assert.equal(replacedPrg.drive8Save.error, undefined)
+  assert.equal(replacedPrg.drive8Save.filename, '@0:RUN ME')
+  assert.equal(openD64(new Uint8Array(readFileSync(overwritten))).fileCount, 1)
+  assert.equal(run('load"0:run me",8\nrun\n', ['--drive8', overwritten]).memory.c000, 47)
+  assert.deepEqual(new Uint8Array(readFileSync(imagePath)), source)
+
   const output = join(scratch, 'sequential-output.d64')
   const writer = 'open2,8,2,"notes,s,w"\nprint#2,"alpha"\nprint#2,"beta"\n'
   const outputResult = run(writer + 'close2\n', ['--new-d64', 'WORK', '--save-d64', output])

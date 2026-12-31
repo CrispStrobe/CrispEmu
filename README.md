@@ -8,7 +8,7 @@ Try **Instruction trace → Run** twice, then select step 2. RAM at $4000 goes b
 
 ## Downloads
 
-[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.27.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.27.0)
+[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.27.1/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.27.1)
 
 The portable ZIP needs Node for the CLI or a local web server for the GUI. The Mac preview bundles Node. From its extracted directory, run `./crispemu gui` or `./crispemu countdown 8`. It is a terminal launcher with a browser interface and is unsigned. Use the source or portable build if macOS blocks it.
 
@@ -256,7 +256,10 @@ and vector. D64 images mount read-only by default. Choose **Create blank
 D64** or **Make writable copy**, enter `SAVE"filename",8` from BASIC, and
 use **Download D64** to keep the result. Writable copies support standard
 35-track images with closed PRG, SEQ and USR entries and a consistent
-allocation map. The original image and existing filenames are preserved.
+allocation map. The original image is preserved. Use `0:NAME` with
+`LOAD`, `VERIFY` or `SAVE` to specify drive 0 explicitly. Use
+`SAVE"@0:NAME",8` to replace an unlocked PRG on the working copy. A
+failed replacement preserves the previous file.
 Read an existing closed SEQ file with `OPEN 2,8,2,"NOTES,S,R"`, then use
 `GET#2` or `INPUT#2` in a BASIC program and finish with `CLOSE 2`. On a writable
 disk, use `OPEN 2,8,2,"NOTES,S,W"` and `PRINT#2` to create a new SEQ file.
