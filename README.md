@@ -8,7 +8,7 @@ Try **Instruction trace → Run** twice, then select step 2. RAM at $4000 goes b
 
 ## Downloads
 
-[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.29.1/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.29.1)
+[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.30.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.30.0)
 
 The portable ZIP needs Node for the CLI or a local web server for the GUI. The Mac preview bundles Node. From its extracted directory, run `./crispemu gui` or `./crispemu countdown 8`. It is a terminal launcher with a browser interface and is unsigned. Use the source or portable build if macOS blocks it.
 
@@ -260,11 +260,15 @@ allocation map. The original image is preserved. Use `0:NAME` with
 `LOAD`, `VERIFY` or `SAVE` to specify drive 0 explicitly. Use
 `SAVE"@0:NAME",8` to replace an unlocked PRG on the working copy. A
 failed replacement preserves the previous file.
-Read an existing closed SEQ file with `OPEN 2,8,2,"NOTES,S,R"`, then use
-`GET#2` or `INPUT#2` in a BASIC program and finish with `CLOSE 2`. On a writable
-disk, use `OPEN 2,8,2,"NOTES,S,W"` and `PRINT#2` to create a new SEQ file.
+Open a closed file with `OPEN 2,8,2,"NOTES,S,R"`, then use
+`GET#2` or `INPUT#2` in a BASIC program and finish with `CLOSE 2`.
+Specify `S` for SEQ, `P` for PRG or `U` for USR. Without a type, the drive
+uses the first matching supported file. A PRG opened this way includes
+its two load-address bytes. On a writable disk, `OPEN 2,8,2,"NOTES,S,W"`
+and `PRINT#2` create a SEQ file. Use `U` in the same position for USR.
 Use `OPEN 2,8,2,"0:NOTES,A"` to append or `OPEN 2,8,2,"@0:NOTES,S,W"`
-to replace an unlocked SEQ file. `CLOSE 2` commits the data. Unclosed output is discarded when the drive is
+to replace an unlocked SEQ file. Use `,U,A` and `,U,W` for USR append
+and replacement. `CLOSE 2` commits the data. Unclosed output is discarded when the drive is
 unmounted or the machine stops. Use `OPEN 15,8,15` to read disk status with
 `INPUT#15,E,M$,T,S`. On a writable copy, `PRINT#15,"R0:NEW=OLD"` renames an
 unlocked file when data channels are closed. `I0` initializes the drive

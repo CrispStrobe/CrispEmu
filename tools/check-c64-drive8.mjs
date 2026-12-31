@@ -187,7 +187,25 @@ try {
   assert.equal(immediateFormat.drive8Dos.code, 0)
   assert.equal(openD64(new Uint8Array(readFileSync(immediate))).title, 'WORK')
   assert.equal(immediateFormat.pendingKeys, 0)
-  console.log('Packaged C64: directory, sequential I/O, DOS status, rename, copy, concatenate, scratch, both formats, validation and write protection passed')
+  const prgChannel = run([
+    '10 open2,8,2,"0:run me,p,r"', '20 get#2,l$:get#2,h$:close2',
+    '30 poke49152,asc(l$):poke49153,asc(h$)', 'run', ''
+  ].join('\n'), ['--drive8', imagePath])
+  assert.deepEqual([prgChannel.memory.c000, prgChannel.memory.c001], [1, 8])
+
+  const fileTypes = join(scratch, 'file-types.d64')
+  const channels = run([
+    '10 open3,8,3,"user,u,w"', '20 print#3,"alpha"', '30 close3',
+    '40 open3,8,3,"0:user,u,a"', '50 print#3,"beta"', '60 close3',
+    '70 open3,8,3,"user,u,r"', '80 input#3,t$', '90 poke49154,asc(t$)',
+    '100 close3', 'run', ''
+  ].join('\n'), ['--copy-d64', imagePath, '--save-d64', fileTypes])
+  assert.equal(channels.memory.c002, 65)
+  assert.deepEqual(channels.drive8Save, {filename: 'USER', sequence: 2, bytes: 5, type: 'USR'})
+  const userDisk = openD64(new Uint8Array(readFileSync(fileTypes)))
+  assert.equal(new TextDecoder().decode(userDisk.readDataFile('USER,U,R')), 'ALPHA\rBETA\r')
+  assert.equal(userDisk.readSequential('USER'), undefined)
+  console.log('Packaged C64: directory, SEQ and USR I/O, PRG reads, DOS status, rename, copy, concatenate, scratch, both formats, validation and write protection passed')
 } finally {
   rmSync(scratch, {recursive: true, force: true})
 }
