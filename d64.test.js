@@ -424,3 +424,17 @@ test('data channels distinguish PRG, SEQ and USR and retain the PRG load header'
   assert.deepEqual(openD64(writer.snapshot()).readDataFile('USER,USR'), name('NEW'))
   assert.match(new TextDecoder().decode(disk.directoryPrg(0x0801, '$:*=U')), /"USER" +USR/)
 })
+
+test('PRG data output validates the finished stream and keeps the previous program on failure', () => {
+  const name = new TextEncoder().encode('CODE')
+  const writer = createD64()
+  writer.saveDataFile(name, Uint8Array.of(254, 255, 0x60), 'create', 'PRG')
+  writer.saveDataFile(name, Uint8Array.of(0xea), 'append', 'PRG')
+  const before = writer.snapshot()
+  assert.throws(() => writer.saveDataFile(name, Uint8Array.of(0xea), 'append', 'PRG'), /exceeds C64 memory/)
+  assert.throws(() => writer.saveDataFile(name, Uint8Array.of(1, 8), 'replace', 'PRG'), /Invalid PRG length/)
+  assert.deepEqual(writer.snapshot(), before)
+  assert.deepEqual(openD64(before).readPrg(1), Uint8Array.of(254, 255, 0x60, 0xea))
+  writer.saveDataFile(name, Uint8Array.of(1, 8, 0xea, 0x60), 'replace', 'PRG')
+  assert.deepEqual(openD64(writer.snapshot()).readPrg(1), Uint8Array.of(1, 8, 0xea, 0x60))
+})

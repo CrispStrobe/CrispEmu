@@ -205,7 +205,30 @@ try {
   const userDisk = openD64(new Uint8Array(readFileSync(fileTypes)))
   assert.equal(new TextDecoder().decode(userDisk.readDataFile('USER,U,R')), 'ALPHA\rBETA\r')
   assert.equal(userDisk.readSequential('USER'), undefined)
-  console.log('Packaged C64: directory, SEQ and USR I/O, PRG reads, DOS status, rename, copy, concatenate, scratch, both formats, validation and write protection passed')
+  const prgOutput = join(scratch, 'prg-output.d64')
+  const programOutput = run([
+    '10 open2,8,2,"code,p,w"',
+    '20 print#2,chr$(0);chr$(192);',
+    '30 print#2,chr$(169);chr$(42);',
+    '40 close2',
+    '50 open2,8,2,"code,p,a"',
+    '60 print#2,chr$(141);chr$(2);',
+    '70 print#2,chr$(192);chr$(96);',
+    '80 close2', 'run', ''
+  ].join('\n'), ['--new-d64', 'WORK', '--save-d64', prgOutput])
+  assert.deepEqual(programOutput.drive8Save, {filename: 'CODE', sequence: 2, bytes: 4, type: 'PRG'})
+  const savedProgram = readFileSync(prgOutput)
+  assert.deepEqual(openD64(savedProgram).readPrg(1), Uint8Array.of(0, 192, 169, 42, 141, 2, 192, 96))
+  const ranProgram = run('load"code",8,1\nsys49152\n', ['--drive8', prgOutput])
+  assert.equal(ranProgram.memory.c002, 42)
+
+  const conflict = join(scratch, 'conflicting-prg.d64')
+  const duplicateWriter = run([
+    '10 open2,8,2,"@0:code,p,w"', '20 open3,8,3,"@0:code,p,w"', 'run', ''
+  ].join('\n'), ['--copy-d64', prgOutput, '--save-d64', conflict])
+  assert.equal(duplicateWriter.drive8Open.error, 'Write file open')
+  assert.deepEqual(readFileSync(conflict), savedProgram)
+  console.log('Packaged C64: directory, SEQ, USR and PRG I/O, DOS status, rename, copy, concatenate, scratch, both formats, validation and write protection passed')
 } finally {
   rmSync(scratch, {recursive: true, force: true})
 }
