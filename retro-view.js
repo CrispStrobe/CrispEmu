@@ -112,7 +112,7 @@ function tick() {
       } else {
         writableSnapshot = guest.exportDrive8()
         showCatalog(openD64(writableSnapshot), writableSnapshot)
-        const operation = {RENAME: 'renamed', COPY: 'copied', SCRATCH: 'scratched', FORMAT: 'formatted'}
+        const operation = {RENAME: 'renamed', COPY: 'copied', SCRATCH: 'scratched', FORMAT: 'formatted', VALIDATE: 'validated'}
         status.value = drive8Save.filename + ' · ' + (operation[drive8Save.type] ? operation[drive8Save.type] + ' on drive 8' : 'saved to drive 8')
         error.textContent = ''
       }

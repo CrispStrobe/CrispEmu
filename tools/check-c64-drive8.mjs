@@ -123,10 +123,10 @@ try {
   assert.equal(recordText(output), 'ALPHA\rBETA\r')
   const copied = join(scratch, 'copied.d64')
   const scratchResult = run([
-    '10 open15,8,15', '20 print#15,"c0:copy=new"', '30 print#15,"s0:n*"',
+    '10 open15,8,15', '20 print#15,"c0:copy=new"', '30 print#15,"s0:n*,0:new,missing"',
     '40 input#15,e,m$,t,s:poke49152,e:poke49153,t:close15', 'run', ''
   ].join('\n'), ['--copy-d64', renamed, '--save-d64', copied])
-  assert.deepEqual(scratchResult.drive8Dos, {command:'S0:N*', code:1, message:'FILES SCRATCHED', track:1})
+  assert.deepEqual(scratchResult.drive8Dos, {command:'S0:N*,0:NEW,MISSING', code:1, message:'FILES SCRATCHED', track:1})
   assert.deepEqual([scratchResult.memory.c000, scratchResult.memory.c001], [1, 1])
   const copiedDisk = openD64(new Uint8Array(readFileSync(copied)))
   assert.equal(copiedDisk.fileCount, 1)
@@ -140,7 +140,20 @@ try {
   assert.equal(newDisk.title, 'WORK')
   assert.equal(newDisk.fileCount, 0)
   assert.match(new TextDecoder().decode(newDisk.directoryPrg(0x0801)), /A7 2A/)
-  console.log('Packaged C64: directory, sequential I/O, DOS status, rename, copy, scratch, format and write protection passed')
+  const reserved = join(scratch, 'reserved.d64')
+  const validated = join(scratch, 'validated.d64')
+  const withReserved = new Uint8Array(readFileSync(copied))
+  const trackOneBam = 0x16504
+  withReserved[trackOneBam]--
+  withReserved[trackOneBam + 3] &= ~1
+  writeFileSync(reserved, withReserved)
+  const validate = run('open15,8,15,"v0"\nclose15\n', ['--copy-d64', reserved, '--save-d64', validated])
+  assert.equal(validate.drive8Dos.code, 0)
+  assert.equal(validate.drive8Save.type, 'VALIDATE')
+  assert.equal(validate.drive8Save.blocks, 1)
+  assert.deepEqual(readFileSync(validated), readFileSync(copied))
+  assert.deepEqual(new Uint8Array(readFileSync(reserved)), withReserved)
+  console.log('Packaged C64: directory, sequential I/O, DOS status, rename, copy, scratch, format, validation and write protection passed')
 } finally {
   rmSync(scratch, {recursive: true, force: true})
 }

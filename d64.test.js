@@ -327,3 +327,36 @@ test('DOS copy preserves file bytes and scratch frees only unlocked matching ent
   assert.deepEqual(openD64(source).entries.map(entry => entry.name), ['START', 'STAY'])
   assert.match(new TextDecoder().decode(disk.directoryPrg(0x0801)), /A7 2A/)
 })
+
+test('VALIDATE reclaims only unclaimed allocations and preserves the disk contents', () => {
+  const name = text => new TextEncoder().encode(text)
+  const builder = createD64('WORK', 'A7')
+  const {program, directory} = d64Fixture()
+  // The ninth file extends the directory across two sectors.
+  for (let i = 1; i <= 9; i++) builder.savePrg(name('FILE ' + i), program)
+  const clean = builder.snapshot()
+  const source = clean.slice()
+  const bam = directory - 256
+  source[bam + 4]--
+  source[bam + 7] &= ~1 // Track 1 sector 16
+  source[bam + 18 * 4]--
+  source[bam + 18 * 4 + 1] &= ~8
+  const before = source.slice()
+  const writer = copyD64(source)
+  assert.equal(writer.reclaimUnusedBlocks(), 2)
+  assert.deepEqual(writer.snapshot(), clean)
+  assert.equal(writer.reclaimUnusedBlocks(), 0)
+  assert.deepEqual(source, before)
+})
+
+test('SCRATCH counts a file once when more than one pattern matches', () => {
+  const name = text => new TextEncoder().encode(text)
+  const writer = createD64()
+  for (const file of ['ALPHA', 'BETA', 'KEEP']) writer.saveSequential(name(file), name(file))
+  const before = writer.snapshot()
+  assert.throws(() => writer.scratchFiles(name('*'), name('')), /scratch pattern/)
+  assert.deepEqual(writer.snapshot(), before)
+  assert.equal(writer.scratchFiles(name('A*'), name('ALPHA'), name('B?TA')), 2)
+  assert.deepEqual(openD64(writer.snapshot()).readSequential('KEEP'), name('KEEP'))
+  assert.equal(openD64(writer.snapshot()).fileCount, 1)
+})
