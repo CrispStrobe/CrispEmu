@@ -8,7 +8,7 @@ Try **Instruction trace → Run** twice, then select step 2. RAM at $4000 goes b
 
 ## Downloads
 
-[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.28.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.28.0)
+[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.29.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.29.0)
 
 The portable ZIP needs Node for the CLI or a local web server for the GUI. The Mac preview bundles Node. From its extracted directory, run `./crispemu gui` or `./crispemu countdown 8`. It is a terminal launcher with a browser interface and is unsigned. Use the source or portable build if macOS blocks it.
 
@@ -269,8 +269,11 @@ unmounted or the machine stops. Use `OPEN 15,8,15` to read disk status with
 `INPUT#15,E,M$,T,S`. On a writable copy, `PRINT#15,"R0:NEW=OLD"` renames an
 unlocked file when data channels are closed. `I0` initializes the drive
 and `UJ` resets its status. On writable media with data channels closed,
-`C0:NEW=OLD` copies one file, `S0:PATTERN,OTHER` scratches matching unlocked
-files, and `N0:TITLE,ID` reformats the working image. Scratch status
+`C0:NEW=OLD` copies one file and `C0:NEW=FIRST,SECOND` joins up to four
+closed SEQ or USR files of the same type in order. `S0:PATTERN,OTHER`
+scratches matching unlocked files. `N0:TITLE,ID` formats the working image.
+Omit the ID to clear the directory and allocation map while keeping the
+existing ID and the bytes in the newly free data sectors. Scratch status
 reports the number of distinct files removed. `V0` or `VALIDATE` frees
 allocated blocks that belong to neither a file nor the directory on a
 supported writable D64. This also frees manually reserved blocks. The

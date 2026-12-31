@@ -153,7 +153,26 @@ try {
   assert.equal(validate.drive8Save.blocks, 1)
   assert.deepEqual(readFileSync(validated), readFileSync(copied))
   assert.deepEqual(new Uint8Array(readFileSync(reserved)), withReserved)
-  console.log('Packaged C64: directory, sequential I/O, DOS status, rename, copy, scratch, format, validation and write protection passed')
+  const joined = join(scratch, 'joined.d64')
+  const concat = run([
+    '10 open15,8,15,"c0:second=copy"', '20 print#15,"c0:full=0:copy,0:second"',
+    '30 close15', 'run', ''
+  ].join('\n'), ['--copy-d64', copied, '--save-d64', joined])
+  assert.equal(concat.drive8Dos.code, 0)
+  const joinedImage = new Uint8Array(readFileSync(joined))
+  assert.deepEqual(openD64(joinedImage).readSequential('FULL'), Uint8Array.from([...records, ...records]))
+
+  const cleared = join(scratch, 'cleared.d64')
+  const quickFormat = run('open15,8,15,"n0:class"\nclose15\n', ['--copy-d64', joined, '--save-d64', cleared])
+  assert.equal(quickFormat.drive8Dos.code, 0)
+  const clearedImage = new Uint8Array(readFileSync(cleared))
+  const clearedDisk = openD64(clearedImage)
+  assert.equal(clearedDisk.title, 'CLASS')
+  assert.equal(clearedDisk.fileCount, 0)
+  assert.match(new TextDecoder().decode(clearedDisk.directoryPrg(0x0801)), /01 2A/)
+  assert.deepEqual(clearedImage.subarray(0, 0x16500), joinedImage.subarray(0, 0x16500))
+  assert.deepEqual(new Uint8Array(readFileSync(joined)), joinedImage)
+  console.log('Packaged C64: directory, sequential I/O, DOS status, rename, copy, concatenate, scratch, both formats, validation and write protection passed')
 } finally {
   rmSync(scratch, {recursive: true, force: true})
 }
