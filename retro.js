@@ -15,6 +15,12 @@ const specialKeys = new Map(Object.entries({
   Enter: 13, Backspace: 1, Delete: 1, ArrowLeft: 8, ArrowRight: 9,
   ArrowDown: 10, ArrowUp: 11, Home: 12, Escape: 3
 }))
+// Give the C64 editor time to scan the modified key and then its release.
+const typingTiming = {c64: {hold: 3, gap: 3}, cpc6128: {hold: 1, gap: 1}}
+export function typingFramesPerKey(machine) {
+  const {hold, gap} = typingTiming[machine]
+  return hold + gap + 1 // The release frame precedes the gap.
+}
 export function keyCode(machine, key) {
   if (machine === 'c64' && key === 'PageUp') return 255
   if (specialKeys.has(key)) return specialKeys.get(key)
@@ -96,7 +102,8 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
     throw error
   }
 
-  let frames = 0, cycles = 0, held = null, gap = false, unloadedPrg = prg?.slice()
+  const timing = typingTiming[machine]
+  let frames = 0, cycles = 0, held = null, hold = 0, gap = 0, unloadedPrg = prg?.slice()
   const queue = []
   const joystick = [0, 0]
   function requireOpen() {
@@ -170,14 +177,16 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
       requireOpen()
       if (!Number.isInteger(count) || count < 0 || count > 600) throw Error('Run 0–600 frames at a time')
       for (let i = 0; i < count; i++) {
-        if (held !== null) {
+        if (hold) hold--
+        else if (held !== null) {
           key(held, false)
           held = null
-          gap = true
-        } else if (gap) gap = false
+          gap = timing.gap
+        } else if (gap) gap--
         else if (queue.length) {
           held = queue.shift()
           key(held, true)
+          hold = timing.hold - 1
         }
         cycles += core._bw_exec(handle, palFrameUs)
         drive?.servicePending()

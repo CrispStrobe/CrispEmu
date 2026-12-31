@@ -4,7 +4,7 @@ import {execFileSync} from 'node:child_process'
 import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join, resolve} from 'node:path'
-import {openD64} from '../d64.js'
+import {createD64, openD64} from '../d64.js'
 import {d64Fixture} from './retro-fixtures.mjs'
 
 const [bundle, roms] = process.argv.slice(2)
@@ -172,6 +172,21 @@ try {
   assert.match(new TextDecoder().decode(clearedDisk.directoryPrg(0x0801)), /01 2A/)
   assert.deepEqual(clearedImage.subarray(0, 0x16500), joinedImage.subarray(0, 0x16500))
   assert.deepEqual(new Uint8Array(readFileSync(joined)), joinedImage)
+  const immediateInput = join(scratch, 'immediate-input.d64')
+  const fixture = createD64('CLASS DISK', 'A7')
+  const encode = text => new TextEncoder().encode(text)
+  fixture.saveSequential(encode('FIRST'), encode('ALPHA\r'))
+  fixture.saveSequential(encode('SECOND'), encode('BETA\r'))
+  writeFileSync(immediateInput, fixture.snapshot())
+  const immediate = join(scratch, 'immediate-format.d64')
+  const immediateFormat = run([
+    'open15,8,15,"c0:full=0:first,0:second"',
+    'print#15,"n0:work"', 'close15', ''
+  ].join('\n'), ['--copy-d64', immediateInput, '--save-d64', immediate])
+  assert.equal(immediateFormat.drive8Dos.command, 'N0:WORK')
+  assert.equal(immediateFormat.drive8Dos.code, 0)
+  assert.equal(openD64(new Uint8Array(readFileSync(immediate))).title, 'WORK')
+  assert.equal(immediateFormat.pendingKeys, 0)
   console.log('Packaged C64: directory, sequential I/O, DOS status, rename, copy, concatenate, scratch, both formats, validation and write protection passed')
 } finally {
   rmSync(scratch, {recursive: true, force: true})

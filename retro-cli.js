@@ -3,7 +3,7 @@ import {open, writeFile} from 'node:fs/promises'
 import {parseArgs} from 'node:util'
 import {createHash} from 'node:crypto'
 import {openD64, D64_LIMIT} from './d64.js'
-import {createRetro, CPC_DISK_LIMIT, PRG_LIMIT} from './retro.js'
+import {createRetro, typingFramesPerKey, CPC_DISK_LIMIT, PRG_LIMIT} from './retro.js'
 
 const {values} = parseArgs({options: {
   machine: {type: 'string'}, os: {type: 'string'}, basic: {type: 'string'},
@@ -89,7 +89,7 @@ Both: [--frames 0–600] [--type TEXT] [--peek HEX]...`)
     guest.loadProgram()
     if (values.type) {
       guest.type(values.type)
-      for (let remaining = values.type.length * 3 + 30; remaining > 0; remaining -= 600) {
+      for (let remaining = values.type.length * typingFramesPerKey(values.machine) + 30; remaining > 0; remaining -= 600) {
         guest.run(Math.min(remaining, 600))
       }
     }

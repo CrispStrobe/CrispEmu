@@ -196,7 +196,7 @@ for (const machine of ['cpc6128', 'c64']) {
     for (const command of ['open2,8,2,"notes,s,w"', 'print#2,"alpha"', 'close2']) {
       $('line').value = command
       $('typing').dispatchEvent(new window.Event('submit', {cancelable: true}))
-      tick(120)
+      tick(180)
     }
     assert.equal($('status').value, 'NOTES · saved to drive 8')
     assert.match($('d64-status').value, /2 PRG files · 1 other file · writable/)
