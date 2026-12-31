@@ -113,7 +113,26 @@ try {
   assert.equal(protectedDos.drive8Dos.code, 26)
   assert.equal(protectedDos.memory.c000, 26)
   assert.equal(recordText(output), 'ALPHA\rBETA\r')
-  console.log('Packaged C64: directory, sequential I/O, DOS status, rename and write protection passed')
+  const copied = join(scratch, 'copied.d64')
+  const scratchResult = run([
+    '10 open15,8,15', '20 print#15,"c0:copy=new"', '30 print#15,"s0:n*"',
+    '40 input#15,e,m$,t,s:poke49152,e:poke49153,t:close15', 'run', ''
+  ].join('\n'), ['--copy-d64', renamed, '--save-d64', copied])
+  assert.deepEqual(scratchResult.drive8Dos, {command:'S0:N*', code:1, message:'FILES SCRATCHED', track:1})
+  assert.deepEqual([scratchResult.memory.c000, scratchResult.memory.c001], [1, 1])
+  const copiedDisk = openD64(new Uint8Array(readFileSync(copied)))
+  assert.equal(copiedDisk.fileCount, 1)
+  assert.deepEqual(copiedDisk.readSequential('COPY'), records)
+  assert.equal(copiedDisk.readSequential('NEW'), undefined)
+
+  const formatted = join(scratch, 'formatted.d64')
+  const formatResult = run('open15,8,15,"n0:work,a7"\nclose15\n', ['--copy-d64', copied, '--save-d64', formatted])
+  assert.equal(formatResult.drive8Dos.code, 0)
+  const newDisk = openD64(new Uint8Array(readFileSync(formatted)))
+  assert.equal(newDisk.title, 'WORK')
+  assert.equal(newDisk.fileCount, 0)
+  assert.match(new TextDecoder().decode(newDisk.directoryPrg(0x0801)), /A7 2A/)
+  console.log('Packaged C64: directory, sequential I/O, DOS status, rename, copy, scratch, format and write protection passed')
 } finally {
   rmSync(scratch, {recursive: true, force: true})
 }

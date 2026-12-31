@@ -273,3 +273,27 @@ test('DOS rename changes only the directory name on the owned writable image', (
   renamed[directory + 2] |= 0x40
   assert.equal(copyD64(renamed).renameFile(name('NEW'), name('LOCKED')), 26)
 })
+
+test('DOS copy preserves file bytes and scratch frees only unlocked matching entries', () => {
+  const name = value => new TextEncoder().encode(value)
+  const {program, directory} = d64Fixture()
+  const builder = createD64('CLASS DISK', 'A7')
+  builder.savePrg(name('START'), program)
+  builder.savePrg(name('STAY'), program)
+  const source = builder.snapshot()
+  source[directory + 34] |= 0x40
+  const writer = copyD64(source)
+  assert.equal(writer.copyFile(name('START'), name('COPY')), 0)
+  assert.equal(writer.copyFile(name('START'), name('COPY')), 63)
+  assert.equal(writer.copyFile(name('UNKNOWN'), name('MISSING')), 62)
+  assert.equal(writer.scratchFiles(name('ST*')), 1)
+  assert.equal(writer.scratchFiles(name('ST*')), 0)
+  assert.equal(writer.scratchFiles(name('Z?')), 0)
+  const result = writer.snapshot()
+  const disk = openD64(result)
+  assert.deepEqual(disk.entries.map(entry => entry.name), ['STAY', 'COPY'])
+  assert.deepEqual(disk.readPrg(2), program)
+  assert.deepEqual(copyD64(result).snapshot(), result)
+  assert.deepEqual(openD64(source).entries.map(entry => entry.name), ['START', 'STAY'])
+  assert.match(new TextDecoder().decode(disk.directoryPrg(0x0801)), /A7 2A/)
+})
