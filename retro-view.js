@@ -112,7 +112,8 @@ function tick() {
       } else {
         writableSnapshot = guest.exportDrive8()
         showCatalog(openD64(writableSnapshot), writableSnapshot)
-        status.value = drive8Save.filename + ' · saved to drive 8'
+        status.value = drive8Save.filename +
+          (drive8Save.type === 'RENAME' ? ' · renamed on drive 8' : ' · saved to drive 8')
         error.textContent = ''
       }
     }

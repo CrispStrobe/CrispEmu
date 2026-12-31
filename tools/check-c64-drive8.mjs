@@ -19,7 +19,7 @@ try {
       resolve(bundle, 'crispemu.js'), 'retro', '--machine', 'c64',
       '--os', resolve(roms, 'kernal.bin'), '--basic', resolve(roms, 'basic.bin'),
       '--chars', resolve(roms, 'chargen.bin'), ...media, '--type', input,
-      '--peek', '90', '--peek', '806', '--peek', 'c000', '--peek', 'c001'
+      '--peek', '90', '--peek', '806', '--peek', 'c000', '--peek', 'c001', '--peek', 'c002'
     ], {encoding: 'utf8', timeout: 90_000}))
   }
 
@@ -98,7 +98,22 @@ try {
   assert.equal(recordText(output), 'ALPHA\rBETA\r')
   assert.equal(recordText(appended), 'ALPHA\rBETA\rGAMMA\r')
   assert.equal(recordText(replaced), 'DELTA\r')
-  console.log('Packaged C64: directory, PRG, sequential input, output, append, replacement and protection passed')
+  const renamed = join(scratch, 'renamed.d64')
+  const dos = run([
+    '10 open15,8,15', '20 input#15,e,m$,t,s:poke49152,e',
+    '30 input#15,e,m$,t,s:poke49153,e', '40 print#15,"r0:new=notes"',
+    '50 input#15,e,m$,t,s:poke49154,e:close15', 'run', ''
+  ].join('\n'), ['--copy-d64', output, '--save-d64', renamed])
+  assert.deepEqual(dos.drive8Dos, {command: 'R0:NEW=NOTES', code: 0, message: 'OK'})
+  assert.deepEqual([dos.memory.c000, dos.memory.c001, dos.memory.c002], [73, 0, 0])
+  assert.equal(new TextDecoder().decode(openD64(new Uint8Array(readFileSync(renamed))).readSequential('NEW')), 'ALPHA\rBETA\r')
+  const protectedDos = run([
+    '10 open15,8,15,"r0:new=notes"', '20 input#15,e,m$,t,s:poke49152,e', 'run', ''
+  ].join('\n'), ['--drive8', output])
+  assert.equal(protectedDos.drive8Dos.code, 26)
+  assert.equal(protectedDos.memory.c000, 26)
+  assert.equal(recordText(output), 'ALPHA\rBETA\r')
+  console.log('Packaged C64: directory, sequential I/O, DOS status, rename and write protection passed')
 } finally {
   rmSync(scratch, {recursive: true, force: true})
 }
