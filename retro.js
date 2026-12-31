@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 import {createC64Drive8} from './engines/chips/c64-drive8.mjs'
+import {checkCpcDisk, createCpcDrive} from './engines/chips/cpc-drive.mjs'
+export {CPC_DISK_LIMIT} from './engines/chips/cpc-drive.mjs'
 
 const specs = {
   cpc6128: {id: 1, os: 16384, basic: 16384},
   c64: {id: 2, os: 8192, basic: 8192, chars: 4096}
 }
-export const CPC_DISK_LIMIT = 80 * 2 * 12 * 512
 export const PRG_LIMIT = 65537
 export const RETRO_SAMPLE_RATE = 44100
 export const joystickBits = Object.freeze({ArrowUp: 1, ArrowDown: 2, ArrowLeft: 4, ArrowRight: 8, ' ': 16})
@@ -45,11 +46,7 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
     exact(bytes, 16384, 'Upper ROM')
     slots.add(slot)
   }
-  function checkDisk(bytes) {
-    if (!(bytes instanceof Uint8Array) || bytes.length <= 256 || bytes.length > CPC_DISK_LIMIT)
-      throw Error('Choose a CPC DSK of 257–' + CPC_DISK_LIMIT + ' bytes')
-  }
-  if (disk !== undefined) checkDisk(disk)
+  if (disk !== undefined) checkCpcDisk(disk)
   function checkProgram(bytes) {
     if (cpc) throw Error('PRG loading requires a C64')
     if (!(bytes instanceof Uint8Array) || bytes.length < 3 || bytes.length > PRG_LIMIT)
@@ -79,9 +76,7 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
   let handle = withMedia(roms, (...parts) => core._bw_create(spec.id, ...parts, RETRO_SAMPLE_RATE))
   if (!handle) throw Error(core.UTF8ToString(core._bw_last_error()) || 'Machine ROMs could not be loaded')
   const drive = cpc ? undefined : createC64Drive8(core, handle)
-  function insert(handle, pointer, size) {
-    if (!core._bw_cpc_insert_disc(handle, pointer, size)) throw Error('CPC rejected the disk image')
-  }
+  const diskDrive = cpc ? createCpcDrive(core, handle) : undefined
   const close = () => {
     if (!handle) return
     core._bw_destroy(handle)
@@ -92,7 +87,7 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
       if (!withMedia([bytes], (ptr, size) => core._bw_cpc_set_upper_rom(handle, slot, ptr, size)))
         throw Error('Could not install upper ROM slot ' + slot)
     }
-    if (disk) withMedia([disk], (ptr, size) => insert(handle, ptr, size))
+    if (disk) diskDrive.mountDisk(disk)
     if (copyDrive8 !== undefined) drive.mountDrive8(copyDrive8, {writable: true})
     if (newDrive8 !== undefined) drive.newDrive8(newDrive8)
     if (drive8 !== undefined) drive.mountDrive8(drive8)
@@ -143,26 +138,17 @@ export async function createRetro(machine, {os, basic, chars, amsdos, upper = []
     mountDisk(bytes) {
       requireOpen()
       if (!cpc) throw Error('Disk mounting requires a CPC')
-      checkDisk(bytes)
-      withMedia([bytes], (ptr, size) => insert(handle, ptr, size))
+      diskDrive.mountDisk(bytes)
     },
     saveDisk() {
       requireOpen()
       if (!cpc) throw Error('Disk export requires a CPC')
-      const size = core._bw_cpc_copy_disc(handle, 0, 0)
-      if (size < 0) throw Error('Wait for the CPC drive transfer to finish')
-      if (!size) throw Error('Mount a disk in drive A first')
-      const pointer = core._malloc(size)
-      if (!pointer) throw Error('Disk export allocation failed')
-      try {
-        if (core._bw_cpc_copy_disc(handle, pointer, size) !== size) throw Error('Disk changed during export')
-        return core.HEAPU8.slice(pointer, pointer + size)
-      } finally { core._free(pointer) }
+      return diskDrive.saveDisk()
     },
     ejectDisk() {
       requireOpen()
       if (!cpc) throw Error('Disk mounting requires a CPC')
-      core._bw_cpc_remove_disc(handle)
+      diskDrive.ejectDisk()
     },
     setJoystick(port, mask) {
       requireOpen()

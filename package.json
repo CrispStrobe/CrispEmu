@@ -1,6 +1,6 @@
 {
   "name": "crispemu",
-  "version": "0.24.0",
+  "version": "0.25.0",
   "private": true,
   "description": "Portable CPU workbench and functional 386 PC",
   "license": "MPL-2.0",
