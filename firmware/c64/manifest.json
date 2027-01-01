@@ -1,0 +1,32 @@
+{
+  "kernal.bin": {
+    "source": "https://github.com/CrispStrobe/Pascuals-BASIC",
+    "commit": "b77c22c82825bcd9ffe1c833c055dfab79c584a9",
+    "path": "bin/kernal_c64.bin",
+    "license": "MIT",
+    "upstream": "https://github.com/Pascual-Candel-Palazon/Pascuals-BASIC (changes listed in NOTICE-Pascuals-BASIC)"
+  },
+  "chargen.bin": {
+    "generator": "scripts/c64-chargen.py",
+    "letters": "Spleen 5x8, fcambus/spleen 64aa9c9e106206d4b37d132d1dc6ee4336bf917e (BSD-2-Clause)",
+    "graphics": "drawn by the generator",
+    "note": "replaces Pascual's LGPL chargen (MEGA65 PXL font)",
+    "generator_source": "https://github.com/CrispStrobe/crispwright/blob/5643134172/scripts/c64-chargen.py"
+  },
+  "compact-c64.prg": {
+    "source": "https://github.com/CrispStrobe/crispbasic",
+    "commit": "a427a516e7bafe8148b85a04ed36e30f1c96eb16",
+    "build": "sh compact/hal/c64/build.sh (llvm-mos SDK)",
+    "path": "compact/build/c64/cbasic.prg",
+    "license": "BSD-3-Clause (CrispBASIC Compact, clean-room C89 interpreter); llvm-mos runtime: Apache-2.0 WITH LLVM-exception"
+  },
+  "sha256": {
+    "LICENSE-Pascuals-BASIC": "51fd03770723656523a3fe7e3fdaa403b6a7912009c7af671201b80fa80c185e",
+    "LICENSE-Spleen": "f33fe8679d5b2abecc4f1313ce6c6bfa58262964de5f7bca146596a7318047af",
+    "NOTICE-Pascuals-BASIC": "bf182a9f5711b083e6bb2e287006762dad3bf65499aa08dc288e5032d4727b2f",
+    "chargen.bin": "45e489ca0e845739a3d0a6b2a1aceae4b2011b0c9bad8993b0489ef510b50a38",
+    "compact-c64.prg": "0a20d6f642f694b77451f0ceac817f334b9aebd098619f6bd6d8d1c8203c7a4f",
+    "kernal.bin": "fd80c7e5e8783c06a8ee9a9287148ca53b3f97e870cbacdb952ebe77f2ee6ce9",
+    "LICENSE-llvm-mos-sdk": "39ea21bdf141321ce1cd7dc259236bc3e80ae7448edc3899d1e96094bd262e50"
+  }
+}

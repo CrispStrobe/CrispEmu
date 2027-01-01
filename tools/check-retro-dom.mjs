@@ -14,6 +14,9 @@ const dom = new JSDOM(readFileSync(join(bundle, 'retro.html'), 'utf8'), {url: 'h
 const {window} = dom
 globalThis.window = window
 globalThis.document = window.document
+const fetchNetwork = globalThis.fetch
+globalThis.fetch = (input, ...args) => input instanceof URL && input.protocol === 'file:' ?
+  Promise.resolve(new Response(readFileSync(input))) : fetchNetwork(input, ...args)
 globalThis.ImageData = class {
   constructor(pixels, width, height) {
     assert.equal(pixels.length, width * height * 4)
@@ -77,6 +80,32 @@ function tick(count) {
   }
   assert.equal($('error').textContent, '')
 }
+
+for (const machine of ['cpc6128', 'c64']) {
+  $('machine').value = machine
+  $('machine').onchange()
+  assert.equal($('firmware-source').value, 'bundled')
+  assert.equal($('media').hidden, true)
+  assert.equal($('load').disabled, true)
+  await $('boot').onclick()
+  assert.equal($('status').value, 'Running')
+  assert.equal($('firmware-source').disabled, true)
+  assert.equal($('retro-example').disabled, true)
+  tick(60)
+  assert.equal($('retro-example').disabled, false)
+  const before = rendered
+  $('retro-example').value = 'arithmetic'
+  $('retro-example').onchange()
+  tick(100)
+  assert.notDeepEqual(rendered, before)
+  $('stop').click()
+  assert.equal($('retro-example').disabled, true)
+  console.log(machine, 'bundled firmware boot and BASIC example passed')
+}
+
+$('firmware-source').value = 'local'
+$('firmware-source').onchange()
+assert.equal($('media').hidden, false)
 
 for (const machine of ['cpc6128', 'c64']) {
   $('machine').value = machine
@@ -159,7 +188,7 @@ for (const machine of ['cpc6128', 'c64']) {
   assert.equal($('status').value, 'Paused')
   assert.equal(timer, undefined)
   if (!cpc) {
-    $('load').click()
+    await $('load').onclick()
     assert.equal($('status').value, 'PRG loaded')
     $('d64-entry').value = '1'
     $('d64-load').click()

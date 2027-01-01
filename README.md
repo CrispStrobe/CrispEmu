@@ -8,7 +8,7 @@ Try **Instruction trace → Run** twice, then select step 2. RAM at $4000 goes b
 
 ## Downloads
 
-[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.34.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.34.0)
+[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.35.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.35.0)
 
 The portable ZIP needs Node for the CLI or a local web server for the GUI. The Mac preview bundles Node. From its extracted directory, run `./crispemu gui` or `./crispemu countdown 8`. It is a terminal launcher with a browser interface and is unsigned. Use the source or portable build if macOS blocks it.
 
@@ -234,12 +234,17 @@ that wait at another prompt can use ordinary Run and Step.
 
 ### CPC 6128 and C64
 
-Open **CPC and C64** from the home page and select the machine. Supply a
-matching set of ROMs. The CPC takes 16 KiB OS and BASIC ROMs plus optional
-AMSDOS and upper ROM slots 1 and 7. The C64 takes 8 KiB KERNAL and BASIC
-ROMs and a 4 KiB character ROM. Open ROM sets used in testing are available
-in Crispwright’s [CPC ROM directory](https://github.com/CrispStrobe/crispwright/tree/5643134172/overlay/scratch-gui/static/cpc-open)
-and [C64 ROM directory](https://github.com/CrispStrobe/crispwright/tree/5643134172/overlay/scratch-gui/static/c64-open).
+Open **Commodore 64** or **Amstrad CPC 6128** from the machine library and
+click **Boot**. Bundled firmware starts CrispBASIC Compact offline. Choose
+an item in **Examples** when BASIC is ready or click the screen and type
+`PRINT 6*7`. The [firmware inventory](firmware/README.md) records where the
+binaries come from and which licenses apply.
+
+To use your own ROMs, choose **Use local ROM files** in **Setup**. The CPC
+takes 16 KiB OS and BASIC ROMs plus optional AMSDOS and upper ROM slots 1
+and 7. The C64 takes 8 KiB KERNAL and BASIC ROMs and a 4 KiB character ROM.
+For the bundled firmware in the CLI, run `node crispemu.js retro --machine c64`
+or choose `cpc6128`.
 
 CPC can mount, swap and eject a DSK on drive A while running. Use firmware
 with a suitable disk interface to issue disk commands. Use **Save DSK** to

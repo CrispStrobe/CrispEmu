@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
-import {open, writeFile} from 'node:fs/promises'
+import {open, readFile, writeFile} from 'node:fs/promises'
 import {parseArgs} from 'node:util'
 import {createHash} from 'node:crypto'
+import {bundledRetroFirmware} from './retro-firmware.js'
 import {openD64, D64_LIMIT} from './d64.js'
 import {createRetro, typingFramesPerKey, CPC_DISK_LIMIT, PRG_LIMIT} from './retro.js'
 
@@ -34,9 +35,11 @@ function selectPrg(disk, entry) {
   return disk.readPrg(Number(entry))
 }
 if (values.help) {
-  console.log(`crispemu retro --machine cpc6128|c64 --os FILE --basic FILE
+  console.log(`crispemu retro --machine cpc6128|c64
+Uses bundled firmware by default. Local ROMs: --os FILE --basic FILE
 CPC: [--amsdos FILE] [--upper SLOT:FILE]... [--disk IMAGE.DSK] [--save-disk COPY.DSK]
-C64: --chars FILE [--prg PROGRAM.PRG | --d64 IMAGE.D64 --entry NUMBER]  (--os is the KERNAL)
+C64 local firmware: --chars FILE  (--os is the KERNAL)
+C64 programs: [--prg PROGRAM.PRG | --d64 IMAGE.D64 --entry NUMBER]
      [--drive8 IMAGE.D64] mounts a read-only disk for LOAD and VERIFY
      [--new-d64 TITLE --save-d64 OUTPUT.D64] creates a writable disk for SAVE
      [--copy-d64 INPUT.D64 --save-d64 OUTPUT.D64] mounts a writable copy
@@ -78,15 +81,20 @@ Both: [--frames 0–600] [--type TEXT] [--peek HEX]...`)
   }
   const prg = values.d64 ? selectPrg(openD64(await media(values.d64, D64_LIMIT)), values.entry) :
     await media(values.prg, PRG_LIMIT)
-  const guest = await createRetro(values.machine, {
+  const local = [values.os, values.basic, values.chars, values.amsdos, values.upper].some(value => value !== undefined)
+  const firmware = local ? {
     os: await media(values.os, 16384), basic: await media(values.basic, 16384),
     chars: await media(values.chars, 4096), amsdos: await media(values.amsdos, 16384),
-    upper, disk: await media(values.disk, CPC_DISK_LIMIT), prg, drive8: await media(values.drive8, D64_LIMIT),
+    upper, prg
+  } : await bundledRetroFirmware(values.machine, readFile)
+  const guest = await createRetro(values.machine, {
+    ...firmware, disk: await media(values.disk, CPC_DISK_LIMIT), drive8: await media(values.drive8, D64_LIMIT),
     newDrive8: values['new-d64'], copyDrive8: await media(values['copy-d64'], D64_LIMIT)
   })
   try {
+    if (!local && values.machine === 'c64') guest.loadProgram()
     guest.run(count)
-    guest.loadProgram()
+    if (local || prg) guest.loadProgram(prg)
     if (values.type) {
       guest.type(values.type)
       for (let remaining = values.type.length * typingFramesPerKey(values.machine) + 30; remaining > 0; remaining -= 600) {

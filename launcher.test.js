@@ -22,6 +22,11 @@ test('loopback GUI serves the players and WASM without exposing project files', 
     assert.equal(page.status, 200, path)
     if (path.endsWith('.html')) assert.match(page.headers.get('content-type'), /text\/html/)
   }
+  for (const path of ['firmware/cpc/cpc-firmware.rom', 'firmware/c64/compact-c64.prg']) {
+    const rom = await fetch(url + path)
+    assert.equal(rom.status, 200)
+    assert.equal(rom.headers.get('content-type'), 'application/octet-stream')
+  }
   const wasm = await fetch(url + 'pc-emulator/wasm/i80386-ram-bridge.wasm')
   assert.equal(wasm.headers.get('content-type'), 'application/wasm')
   await WebAssembly.compileStreaming(wasm)

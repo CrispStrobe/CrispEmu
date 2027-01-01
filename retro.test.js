@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
+import {bundledRetroFirmware, retroExamples} from './retro-firmware.js'
 import {test} from 'node:test'
 import {createRetro, keyCode} from './retro.js'
 import {openD64} from './d64.js'
@@ -12,6 +14,40 @@ function c64Roms() {
   os.set([0, 0xe0, 0, 0xe0, 0, 0xe0], 0x1ffa)
   return {os, basic: new Uint8Array(8192), chars: new Uint8Array(4096)}
 }
+
+test('bundled C64 boots into Compact BASIC and prints the arithmetic result', async () => {
+  const guest = await createRetro('c64', await bundledRetroFirmware('c64', readFile))
+  try {
+    guest.loadProgram()
+    guest.run(60)
+    guest.type(retroExamples.arithmetic + '\n')
+    assert.equal(guest.run(100).pendingKeys, 0)
+    const screen = Array.from({length: 1000}, (_, offset) => {
+      const code = guest.peek(0x0400 + offset)
+      return String.fromCharCode(code < 32 ? code + 64 : code)
+    }).join('')
+    assert.match(screen, /CRISPBASIC COMPACT.*READY.*PRINT 6\*7 +42 +READY/)
+  } finally { guest.close() }
+})
+
+test('bundled CPC boots into Compact BASIC and renders the arithmetic result', async () => {
+  const guest = await createRetro('cpc6128', await bundledRetroFirmware('cpc6128', readFile))
+  try {
+    guest.run(60)
+    guest.type(retroExamples.arithmetic + '\n')
+    assert.equal(guest.run(100).pendingKeys, 0)
+    const {width, rgba} = guest.video()
+    // The result is on the fourth text row. Sample both digits of the
+    // pinned firmware's Spleen font without including the blinking cursor.
+    const result = Array.from({length: 8}, (_, row) =>
+      Array.from({length: 16}, (_, column) =>
+        rgba[((61 + row) * width + 80 + column * 2) * 4] > 40 ? '#' : '.').join(''))
+    assert.deepEqual(result, [
+      '................', '.##.......###...', '.####....##.##..', '.####.......##..',
+      '.#####....###...', '...##....##.....', '...##....#####..', '................'
+    ])
+  } finally { guest.close() }
+})
 
 test('CPC boots original ROM and reads the mounted DSK through the FDC', async () => {
   for (const byte of [0xa5, 0x3c]) {

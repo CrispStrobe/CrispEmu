@@ -3,16 +3,20 @@ import {createRetro, keyCode, joystickBits, CPC_DISK_LIMIT, PRG_LIMIT} from './r
 import {openD64, D64_LIMIT} from './d64.js'
 import {createRetroAudio} from './retro-audio.js'
 import {showInspector} from './session-layout.js'
+import {bundledRetroFirmware, retroExamples} from './retro-firmware.js'
 
 const get = id => document.getElementById(id)
 const machine = get('machine'), screen = get('screen')
 const status = get('status'), error = get('error')
 const media = get('media'), pause = get('pause')
+const firmwareSource = get('firmware-source'), example = get('retro-example')
+const program = get('prg'), loadProgram = get('load')
 const soundButton = get('sound')
 const port = get('joystick-port')
 const buttons = new Map()
 const keys = new Map()
 let guest, timer, sound, openingSound, diskMounted = false
+let bundledWarmup = 0
 let launch = 0, diskRequest = 0, d64Request = 0
 let catalog, d64Image, drive8Attached = false
 let writableMounted = false, writableSnapshot, saveSequence = 0
@@ -69,6 +73,9 @@ function updateDrive(name = '') {
   get('save-disk').disabled = get('eject').disabled = !guest || !diskMounted
   get('disk-status').value = name
 }
+function updateProgram() {
+  loadProgram.disabled = !guest || machine.value !== 'c64' || program.files.length === 0
+}
 function stop(message) {
   launch++
   diskRequest++
@@ -84,9 +91,13 @@ function stop(message) {
   updateD64()
   updateDrive()
   closeSound()
-  media.disabled = get('boot').disabled = get('disk').disabled = false
+  firmwareSource.disabled = media.disabled = get('boot').disabled = get('disk').disabled = false
+  bundledWarmup = 0
+  example.disabled = true
+  example.value = ''
+  updateProgram()
   get('stop').disabled = pause.disabled = get('fullscreen').disabled = true
-  screen.hidden = get('joystick').hidden = get('typing').hidden = get('load').hidden = true
+  screen.hidden = get('joystick').hidden = get('typing').hidden = true
   pause.textContent = 'Pause'
   if (catalog) showCatalog(catalog, d64Image)
   status.value = message
@@ -106,6 +117,7 @@ async function file(name, limit = 16384) {
 function tick() {
   try {
     const {drive8Save} = guest.run(1, {onAudio: sound?.push})
+    if (bundledWarmup && --bundledWarmup === 0) example.disabled = false
     if (drive8Save && drive8Save.sequence !== saveSequence) {
       saveSequence = drive8Save.sequence
       if (drive8Save.error) {
@@ -127,37 +139,43 @@ function tick() {
     screen.getContext('2d').putImageData(new ImageData(rgba, width, height), 0, 0)
   } catch (cause) { failed(cause) }
 }
+async function localFirmware(id) {
+  const os = await file('os')
+  const basic = await file('basic')
+  if (id === 'c64') return {os, basic, chars: await file('chars', 4096)}
+  const upper = []
+  for (const slot of [1, 7]) {
+    const bytes = await file('upper' + slot)
+    if (bytes) upper.push({slot, bytes})
+  }
+  return {os, basic, upper, amsdos: await file('amsdos')}
+}
 get('boot').onclick = async () => {
   stop('Loading ROMs…')
   const ticket = launch
   const id = machine.value
+  const bundled = firmwareSource.value === 'bundled'
   error.textContent = ''
-  media.disabled = get('boot').disabled = get('disk').disabled = true
+  firmwareSource.disabled = media.disabled = get('boot').disabled = get('disk').disabled = true
   get('stop').disabled = false
   try {
-    const os = await file('os')
-    const basic = await file('basic')
-    const upper = []
-    if (id === 'cpc6128') {
-      for (const slot of [1, 7]) {
-        const bytes = await file('upper' + slot)
-        if (bytes) upper.push({slot, bytes})
-      }
-    }
-    const prg = id === 'c64' ? await file('prg', PRG_LIMIT) : undefined
-    const options = id === 'c64' ? {os, basic, chars: await file('chars', 4096), prg} :
-      {os, basic, upper, amsdos: await file('amsdos'), disk: await file('disk', CPC_DISK_LIMIT)}
+    const options = bundled ? await bundledRetroFirmware(id) : await localFirmware(id)
+    if (id === 'cpc6128') options.disk = await file('disk', CPC_DISK_LIMIT)
     if (ticket !== launch) return
     const loaded = await createRetro(id, options)
     if (ticket !== launch) { loaded.close(); return }
     guest = loaded
+    if (bundled) {
+      if (id === 'c64') guest.loadProgram()
+      bundledWarmup = 60
+    }
+    updateProgram()
     updateD64()
     get('disk').disabled = false
     pause.disabled = get('fullscreen').disabled = false
     updateSound()
     diskMounted = Boolean(options.disk)
     updateDrive(diskMounted ? get('disk').files[0].name : '')
-    get('load').hidden = !prg
     port.value = '0'
     port.options[2].hidden = id !== 'c64'
     screen.hidden = get('joystick').hidden = get('typing').hidden = false
@@ -167,8 +185,18 @@ get('boot').onclick = async () => {
     timer = setInterval(tick, 20)
   } catch (cause) { if (ticket === launch) failed(cause) }
 }
+function readyStatus() {
+  const local = firmwareSource.value === 'local'
+  media.hidden = !local
+  status.value = local ? 'Choose local ROM files to boot.' : 'Ready to boot with bundled firmware.'
+}
+firmwareSource.onchange = () => {
+  readyStatus()
+  error.textContent = ''
+}
 machine.onchange = () => {
-  stop('Supply ROM files to boot.')
+  stop('')
+  readyStatus()
   error.textContent = ''
   get('machine-title').textContent = machine.selectedOptions[0].textContent
   showInspector('setup')
@@ -376,12 +404,30 @@ for (const button of get('joystick-pad').querySelectorAll('button')) {
     updateJoystick()
   }
 }
-get('load').onclick = () => {
+program.onchange = updateProgram
+loadProgram.onclick = async () => {
+  const session = guest
+  if (!session) return
   try {
-    guest?.loadProgram()
-    get('load').hidden = true
+    const bytes = await file('prg', PRG_LIMIT)
+    if (!bytes || guest !== session) return
+    session.loadProgram(bytes)
     status.value = 'PRG loaded'
+    error.textContent = ''
+    showInspector()
+    screen.focus()
+  } catch (cause) {
+    if (guest === session) error.textContent = cause.message
+  }
+}
+example.onchange = () => {
+  if (example.disabled || !Object.hasOwn(retroExamples, example.value)) return
+  try {
+    guest.type(retroExamples[example.value] + '\n')
+    error.textContent = ''
+    screen.focus()
   } catch (cause) { error.textContent = cause.message }
+  example.value = ''
 }
 get('fullscreen').onclick = async () => {
   try {

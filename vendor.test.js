@@ -65,6 +65,14 @@ test('complete export carries every inventoried file and boots the 386 CLI', asy
     assert.equal(createHash('sha256').update(data).digest('hex'), expected, path)
   }
   assert.match(await readFile(join(target, 'index.html'), 'utf8'), /href="\.\/pc.html"/)
+  assert.match(sums, /firmware\/c64\/compact-c64.prg/)
+  assert.match(sums, /firmware\/cpc\/compact-cpc-slot2.rom/)
+  assert.doesNotMatch(sums, /firmware\/c64\/basic.bin|firmware\/cpc\/crispbasic-cpc.rom/)
+  for (const [machine, width] of [['cpc6128', 768], ['c64', 392]]) {
+    const boot = JSON.parse(run(target, 'crispemu.js', 'retro', '--machine', machine))
+    assert.equal(boot.width, width)
+    assert.equal(boot.frames, 150)
+  }
   const pcWorkspace = await readFile(join(target, 'pc.html'), 'utf8')
   assert.match(pcWorkspace, /pc-emulator\/player\/player.js/)
   const controlIds = html => [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1])

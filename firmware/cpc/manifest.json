@@ -1,0 +1,52 @@
+{
+  "cpc-firmware.rom": {
+    "source": "https://github.com/CrispStrobe/open-cpc-firmware",
+    "commit": "60f8923224d863d467a8a5f744cf33c2976b034e",
+    "build": "./build.sh",
+    "path": "build/cpc-firmware.rom",
+    "license": "BSD-3-Clause (font: Spleen 5x8, BSD-2-Clause)",
+    "file_block": "0xB580"
+  },
+  "cpc-ext.rom": {
+    "source": "https://github.com/CrispStrobe/open-cpc-firmware",
+    "commit": "60f8923224d863d467a8a5f744cf33c2976b034e",
+    "build": "./build.sh",
+    "path": "build/cpc-ext.rom",
+    "license": "BSD-3-Clause",
+    "slot": 7,
+    "note": "extension ROM (maths pack, screen pack, key expansions), started by KL ROM WALK"
+  },
+  "compact-cpc-slot0.rom": {
+    "source": "https://github.com/CrispStrobe/crispbasic",
+    "commit": "a427a516e7bafe8148b85a04ed36e30f1c96eb16",
+    "build": "sh compact/hal/cpc/build.sh cpc-fw",
+    "path": "compact/build/cpc-fw/slot0.rom",
+    "license": "BSD-3-Clause (CrispBASIC Compact, clean-room C89 interpreter)",
+    "slot": 0
+  },
+  "compact-cpc-slot1.rom": {
+    "source": "https://github.com/CrispStrobe/crispbasic",
+    "commit": "a427a516e7bafe8148b85a04ed36e30f1c96eb16",
+    "build": "sh compact/hal/cpc/build.sh cpc-fw",
+    "path": "compact/build/cpc-fw/slot1.rom",
+    "license": "BSD-3-Clause (CrispBASIC Compact, clean-room C89 interpreter)",
+    "slot": 1
+  },
+  "compact-cpc-slot2.rom": {
+    "source": "https://github.com/CrispStrobe/crispbasic",
+    "commit": "a427a516e7bafe8148b85a04ed36e30f1c96eb16",
+    "build": "sh compact/hal/cpc/build.sh cpc-fw",
+    "path": "compact/build/cpc-fw/slot2.rom",
+    "license": "BSD-3-Clause (CrispBASIC Compact, clean-room C89 interpreter)",
+    "slot": 2
+  },
+  "sha256": {
+    "LICENSE-Spleen": "f33fe8679d5b2abecc4f1313ce6c6bfa58262964de5f7bca146596a7318047af",
+    "LICENSE-open-cpc-firmware": "1b6edfe11148a0b7f7cbf6bec70ec0bb81d884d3021ef34148979848a63ac245",
+    "compact-cpc-slot0.rom": "26ba0786e915abc0df06b4d32f87219dba9c6cfdb9053335d8a4a951b0dded32",
+    "compact-cpc-slot1.rom": "f8f82a1d1116d2b42039f8b3f84f838cb092835895053a53f9754aea137a1dfb",
+    "compact-cpc-slot2.rom": "71b9f9dd451d42c440d6dfb8a538bf304b93a63cdf6bf9eb5850e15021fdef3a",
+    "cpc-ext.rom": "cbe21dbbba88390dcd5d29b4b93191fa51cb23d3f566bb1075da06c340ace8f3",
+    "cpc-firmware.rom": "6290bf78c443b80df98b995c8b4fbf4312d8443c51d4d7255265632f644cf240"
+  }
+}
