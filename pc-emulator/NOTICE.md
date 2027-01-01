@@ -11,3 +11,7 @@ from rene6502/6502-vga-prop, with attribution in the file.
 The two optional 386 WASM modules ship with their C sources and the corresponding
 build and digest records under `wasm/`. Firmware, disks and operating system
 images are supplied by the caller.
+
+CrispEmu adds a firmware loader hook to `player/player.js` so its
+standalone ROM examples use the same session and media safeguards.
+The core and device implementations are unmodified.

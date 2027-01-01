@@ -315,8 +315,16 @@ async function rollbackBoot(attempt, message = '') {
     if (previous?.session) schedule(previous);
 }
 
+// CrispEmu supplies its own optional examples while this player keeps
+// ownership of loading, cancellation, and the active machine session.
+let loadExampleRom = createI80386DemoRom;
+export function setExampleRomLoader(loader) {
+    loadExampleRom = loader;
+}
+
 async function boot(demo = false) {
     if (element('boot').disabled) return;
+    const loadRom = loadExampleRom;
     const previous = owner;
     const wasRunning = previous?.session.state().intent === 'running';
     const files = {};
@@ -354,7 +362,7 @@ async function boot(demo = false) {
             requireFloppyDiscardAllowed(previous);
             requireAtaDiscardAllowed(previous);
         }
-        const media = demo ? {bios: createI80386DemoRom()} : await readMedia(files, active.controller.signal);
+        const media = demo ? {bios: await loadRom(active.controller.signal)} : await readMedia(files, active.controller.signal);
         if (!isCurrentBoot()) return;
         const ataGeometry = media.hdd
             ? resolveAtaLayout(layout, media.hdd.length, files.hdd.name) : undefined;

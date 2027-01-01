@@ -5,14 +5,15 @@ import {dirname, join, resolve} from 'node:path'
 import {fileURLToPath, pathToFileURL} from 'node:url'
 
 const root = dirname(fileURLToPath(import.meta.url))
-// CPU and PC packages pinned to cw-board 803521f57f8afc0df9914810d8ebcf356425d839.
+// CPU and base PC packages pinned to cw-board 803521f57f8afc0df9914810d8ebcf356425d839.
+// The local PC player hook is recorded in pc-emulator/NOTICE.md.
 // Additional engines are documented in engines/NOTICE.md.
 // Nothing inside an input directory decides which inventory is trusted.
 const pins = {
-  'firmware': '9dac0a873d525b9334372d785334ce583b703e312da68718c4b7bc6ae6f4786c',
+  'firmware': 'f11c879768832330e406c1f3ef97cf0d6c0909606ddcba082ac2320c84767104',
   'engines': 'f3c5b136402f7ec4e0dcc0f446da9aad77b731f3987ccd3d1d8c579497fbb844',
   'cpu-cores': '955b3168603a98a7ea46470ab52fc1d50c9ab829c856afaa419dfc0ad8708f1c',
-  'pc-emulator': 'a14ed2ffb415d503fd8bc6e9291a9459b220ff46991b41d81f600b5081653bb8'
+  'pc-emulator': 'f156e758e578dbe69412ac8a67b734a4769179213797a11b62e3d938416ab2c0'
 }
 const digest = data => createHash('sha256').update(data).digest('hex')
 
@@ -38,7 +39,7 @@ export async function exportBench(target, {cpu = join(root, 'cpu-cores'), pc} = 
     files.set('MACHINES.md', await readFile(join(root, 'MACHINES.md')))
     const guide = await readFile(join(root, 'README.md'), 'utf8')
     files.set('LAB.md', guide.slice(guide.indexOf('## Processor lab'), guide.indexOf('## Countdown')))
-    for (const file of ['pc.html', 'session-layout.js', 'lab.html', 'lab.js', 'retro.html', 'retro.js', 'retro-view.js', 'retro-firmware.js', 'd64.js', 'retro-audio.js', 'retro-cli.js', 'lab-cli.js', 'v7-cli.js', 'lab-worker.js', 'lab-view.js', 'trainers.js', 'boards.js', 'esp32.js', 'computers.js', 'pdp11.js', 'intel-hex.js', 'debugger.js', 'avr.js', 'arm.js', 'emu8052.js', 'm68k.js', 'esp8266.js'])
+    for (const file of ['pc.html', 'pc-examples.js', 'session-layout.js', 'lab.html', 'lab.js', 'retro.html', 'retro.js', 'retro-view.js', 'retro-firmware.js', 'd64.js', 'retro-audio.js', 'retro-cli.js', 'lab-cli.js', 'v7-cli.js', 'lab-worker.js', 'lab-view.js', 'trainers.js', 'boards.js', 'esp32.js', 'computers.js', 'pdp11.js', 'intel-hex.js', 'debugger.js', 'avr.js', 'arm.js', 'emu8052.js', 'm68k.js', 'esp8266.js'])
       files.set(file, await readFile(join(root, file)))
   }
   for (const file of ['LICENSE', 'cli.js', 'smoke.js', 'view.js', 'countdown.js', 'index.html', 'app.css', 'countdown.html', 'trace.html', 'trace.js', 'trace-view.js', 'trace-cli.js', 'crispemu.js']) {

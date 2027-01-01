@@ -74,7 +74,7 @@ test('complete export carries every inventoried file and boots the 386 CLI', asy
     assert.equal(boot.frames, 150)
   }
   const pcWorkspace = await readFile(join(target, 'pc.html'), 'utf8')
-  assert.match(pcWorkspace, /pc-emulator\/player\/player.js/)
+  assert.match(pcWorkspace, /pc-examples\.js/)
   const controlIds = html => [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1])
   const workspaceIds = new Set(controlIds(pcWorkspace))
   assert.equal(workspaceIds.size, controlIds(pcWorkspace).length)
@@ -99,6 +99,23 @@ test('complete export carries every inventoried file and boots the 386 CLI', asy
   const keys = JSON.parse(run(target, 'crispemu.js', 'lab', '--cpu', 'microtronic',
     '--hex', '0F F0 0F E0 0F 00', '--input', 'D'))
   assert.equal(keys.events[0].value, 13)
+  assert.equal(run(target, 'crispemu.js', 'pc', '--bios', 'firmware/pc/register-math.rom',
+    '--guest-ms', '8'), '386 register math: 12345678h * 3\r\n369D0368\r\n')
+  for (const [file, ...key] of [['cga.ppm'], ['cga-key.ppm', '--key', '6:30']])
+    run(target, 'crispemu.js', 'pc', '--bios', 'firmware/pc/cga-bars.rom',
+      '--guest-ms', '12', '--screen', file, ...key)
+  const palette = async file => {
+    const ppm = await readFile(join(target, file))
+    const header = 'P6\n720 400\n255\n'
+    assert.equal(ppm.subarray(0, header.length).toString(), header)
+    return Array.from({length: 16}, (_, band) => {
+      const offset = header.length + (80 * 720 + 20 + band * 45) * 3
+      return ppm.subarray(offset, offset + 3).toString('hex')
+    })
+  }
+  const colors = await palette('cga.ppm')
+  assert.equal(new Set(colors).size, 16)
+  assert.deepEqual(await palette('cga-key.ppm'), [...colors.slice(1), colors[0]])
   assert.equal(run(target, 'pc-emulator/scripts/pc-run.mjs', '--demo', '--guest-ms', '8',
     '--serial-in', '4:88'), '386 demo ready\r\nX')
 })

@@ -15,8 +15,8 @@ const specialKeys = new Map(Object.entries({
   Enter: 13, Backspace: 1, Delete: 1, ArrowLeft: 8, ArrowRight: 9,
   ArrowDown: 10, ArrowUp: 11, Home: 12, Escape: 3
 }))
-// Give the C64 editor time to scan the modified key and then its release.
-const typingTiming = {c64: {hold: 3, gap: 3}, cpc6128: {hold: 1, gap: 1}}
+// Allow the guest editor to scan modified keys and process display scrolling.
+const typingTiming = {c64: {hold: 3, gap: 3}, cpc6128: {hold: 2, gap: 3}}
 export function typingFramesPerKey(machine) {
   const {hold, gap} = typingTiming[machine]
   return hold + gap + 1 // The release frame precedes the gap.

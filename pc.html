@@ -8,7 +8,7 @@
   <title>386 PC · CrispEmu</title>
   <link rel="stylesheet" href="./app.css">
   <script type="module" src="./session-layout.js"></script>
-  <script type="module" src="./pc-emulator/player/player.js"></script>
+  <script type="module" src="./pc-examples.js"></script>
 </head>
 <body>
   <header class="app-bar"><a class="brand" href="./index.html"><span class="brand-mark" aria-hidden="true">▰</span>CrispEmu</a>
@@ -17,7 +17,12 @@
     <div class="session-title"><h1>386 PC</h1></div>
     <div id="screen-panel">
       <div class="toolbar" aria-label="Machine controls">
-        <button id="demo" type="button" class="primary" disabled>Run demo</button>
+        <label><span class="sr-only">386 example</span><select id="pc-example">
+          <option value="keyboard">Keyboard and serial</option>
+          <option value="cga-bars">CGA color chart</option>
+          <option value="register-math">32-bit register math</option>
+        </select></label>
+        <button id="demo" type="button" class="primary" disabled>Run example</button>
         <button id="boot" type="submit" form="media" disabled>Boot</button>
         <button id="run" disabled>Resume</button>
         <button id="pause" disabled>Pause</button>
@@ -39,7 +44,7 @@
         <div class="display">
           <canvas id="screen" width="640" height="400" tabindex="0"
             aria-label="386 display and keyboard" aria-describedby="keyboard-hint mouse-hint"></canvas>
-          <div class="empty-screen"><strong>Machine stopped</strong>Run the demo or choose a BIOS ROM in Setup.</div>
+          <div class="empty-screen"><strong>Machine stopped</strong>Run an example or choose a BIOS ROM in Setup.</div>
         </div>
         <aside class="inspector" id="inspector" aria-label="Machine settings">
           <section id="setup" aria-labelledby="pc-setup">
@@ -116,7 +121,7 @@
         </aside>
       </div>
       <div class="statusbar" id="screen-controls">
-        <span id="status" role="status">Choose a BIOS ROM or run the demo</span>
+        <span id="status" role="status">Choose an example or a BIOS ROM</span>
         <span id="floppy-status" role="status"></span>
         <span id="keyboard-hint">Focus the display to type. Shift+Esc releases the keyboard.
           <span id="mouse-hint" hidden>Use the guest mouse over the display.</span>

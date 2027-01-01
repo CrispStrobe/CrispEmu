@@ -7,7 +7,10 @@ const defaultFiles = {
 export const retroExamples = Object.freeze({
   arithmetic: 'PRINT 6*7',
   strings: 'PRINT "HELLO FROM CRISPEMU"',
-  functions: 'PRINT ABS(-42)'
+  functions: 'PRINT ABS(-42)',
+  squares: 'FOR I=1 TO 5:PRINT I*I:NEXT I',
+  tiles: 'PRINT "TILES ACROSS":INPUT N:PRINT N*7',
+  fibonacci: 'A=0:B=1:FOR I=1 TO 8:PRINT A:C=A+B:A=B:B=C:NEXT I'
 })
 
 async function fetchFirmware(url) {

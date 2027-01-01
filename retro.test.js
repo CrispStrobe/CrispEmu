@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {bundledRetroFirmware, retroExamples} from './retro-firmware.js'
 import {test} from 'node:test'
-import {createRetro, keyCode} from './retro.js'
+import {createRetro, keyCode, typingFramesPerKey} from './retro.js'
 import {openD64} from './d64.js'
 
 import {d64Fixture, d64SequentialFixture, diskWithByte, cpcDiskRoms as cpcRoms} from './tools/retro-fixtures.mjs'
@@ -30,22 +30,38 @@ test('bundled C64 boots into Compact BASIC and prints the arithmetic result', as
   } finally { guest.close() }
 })
 
+const cpcDigits42 = [
+  '................', '.##.......###...', '.####....##.##..', '.####.......##..',
+  '.#####....###...', '...##....##.....', '...##....#####..', '................'
+]
+function cpcResultPixels({width, rgba}, top) {
+  return Array.from({length: 8}, (_, row) => Array.from({length: 16}, (_, column) =>
+    rgba[((top + row) * width + 80 + column * 2) * 4] > 40 ? '#' : '.').join(''))
+}
+
 test('bundled CPC boots into Compact BASIC and renders the arithmetic result', async () => {
   const guest = await createRetro('cpc6128', await bundledRetroFirmware('cpc6128', readFile))
   try {
     guest.run(60)
     guest.type(retroExamples.arithmetic + '\n')
     assert.equal(guest.run(100).pendingKeys, 0)
-    const {width, rgba} = guest.video()
-    // The result is on the fourth text row. Sample both digits of the
-    // pinned firmware's Spleen font without including the blinking cursor.
-    const result = Array.from({length: 8}, (_, row) =>
-      Array.from({length: 16}, (_, column) =>
-        rgba[((61 + row) * width + 80 + column * 2) * 4] > 40 ? '#' : '.').join(''))
-    assert.deepEqual(result, [
-      '................', '.##.......###...', '.####....##.##..', '.####.......##..',
-      '.#####....###...', '...##....##.....', '...##....#####..', '................'
-    ])
+    // The result is on the fourth text row. Sample both digits without
+    // including the blinking cursor.
+    assert.deepEqual(cpcResultPixels(guest.video(), 61), cpcDigits42)
+  } finally { guest.close() }
+})
+
+test('queued CPC examples survive scrolling and accept numeric input', async () => {
+  const guest = await createRetro('cpc6128', await bundledRetroFirmware('cpc6128', readFile))
+  try {
+    guest.run(60)
+    for (const id of ['squares', 'fibonacci', 'tiles']) {
+      const command = retroExamples[id] + '\n' + (id === 'tiles' ? '6\n' : '')
+      guest.type(command)
+      assert.equal(guest.run(command.length * typingFramesPerKey('cpc6128') + 60).pendingKeys, 0)
+    }
+    // Both earlier examples pushed the tile calculator output down to row 23.
+    assert.deepEqual(cpcResultPixels(guest.video(), 221), cpcDigits42)
   } finally { guest.close() }
 })
 
