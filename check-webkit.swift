@@ -20,16 +20,21 @@ final class Check: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
             }
             throw Error(name)
         }
-        const rows = () => [...document.querySelectorAll('tbody tr')]
+        const countdown = document.createElement('iframe')
+        countdown.src = document.querySelector('a[href="./countdown.html"]').href
+        document.body.append(countdown)
+        const bench = () => countdown.contentDocument
+        const rows = () => [...bench().querySelectorAll('tbody tr')]
         await until(() => rows().length === 3, 'missing CPU results')
-        const count = document.querySelector('#count')
+        const count = bench().querySelector('#count')
         count.value = '12'
-        document.querySelector('button').click()
-        const cursor = document.querySelector('#cursor')
+        bench().querySelector('button').click()
+        const cursor = bench().querySelector('#cursor')
         cursor.value = 12
         cursor.dispatchEvent(new Event('input'))
         if (!rows().every(row => row.cells[1].textContent === '37' && row.cells[3].textContent === '1'))
             throw Error('last write or steps differ')
+        countdown.remove()
         const inspector = document.createElement('iframe')
         inspector.src = document.querySelector('#trace-link').href
         document.body.append(inspector)
@@ -86,13 +91,20 @@ final class Check: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
             if (byte() !== '00') throw Error('reset memory ' + cpu)
         }
         inspector.remove()
-        const links = [...document.querySelectorAll('nav a')]
+        const links = [...document.querySelectorAll('#lab-link, a[href="./cpu-cores/demo/index.html"], a[href="./pc.html"], a[href="./retro.html?machine=c64"]')]
         if (!links.length) throw Error('no runners linked')
         for (const link of links) {
             const frame = document.createElement('iframe')
             frame.src = link.href
             document.body.append(frame)
             const get = id => frame.contentDocument?.getElementById(id)
+            if (new URL(link.href).pathname.endsWith('/retro.html')) {
+                await until(() => get('machine')?.value === 'c64', 'C64 route')
+                get('media-toggle').click()
+                if (get('media-panel').hidden || !get('setup').hidden) throw Error('C64 media drawer')
+                frame.remove()
+                continue
+            }
             if (link.id === 'lab-link') {
                 await until(() => get('cpu')?.options.length >= 53, 'processor list')
                 // A background web view can throttle timers to seconds per poll.

@@ -4,23 +4,31 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CPC and C64 · CrispEmu</title>
-<style>
-*{box-sizing:border-box}
-body{margin:3vh auto;padding:0 1rem;max-width:56rem;color:#eff4f7;background:#111920;font:1rem/1.5 system-ui}
-a,output{color:#8ce4bd}h1{font-size:1.55rem}
-.row{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin:.6rem 0}
-fieldset{border:1px solid #536674}fieldset label{display:block;margin:.5rem 0}
-button,select,input{font:inherit;color:inherit;background:#1b2935;border:1px solid #536674;border-radius:.35rem;padding:.4rem;max-width:100%}
-button:disabled{opacity:.5}#joystick-pad button{touch-action:none}#error{color:#ffb6a2}
-canvas{display:block;width:min(100%,48rem);height:auto;object-fit:contain;image-rendering:pixelated;background:#10131a;outline-offset:3px}
-[hidden]{display:none!important}
-canvas:fullscreen{width:100%;height:100%;background:#000}
-</style>
-<a href="./index.html">← CrispEmu</a>
-<h1>CPC and C64</h1>
-<label>Machine <select id="machine"><option value="cpc6128">Amstrad CPC 6128</option><option value="c64">Commodore 64</option></select></label>
+<link rel="stylesheet" href="./app.css">
+<body>
+<header class="app-bar"><a class="brand" href="./index.html"><span class="brand-mark" aria-hidden="true">▰</span>CrispEmu</a>
+<a href="./index.html">Machines</a></header>
+<main class="session">
+<div class="session-title"><h1 id="machine-title">Amstrad CPC 6128</h1></div>
+<div class="toolbar" aria-label="Machine controls">
+<label><span class="sr-only">Machine</span><select id="machine"><option value="cpc6128">Amstrad CPC 6128</option><option value="c64">Commodore 64</option></select></label>
+<button id="boot" class="primary">Boot</button><button id="pause" disabled>Pause</button>
+<button id="stop" disabled>Stop</button><button id="load" hidden>Load PRG</button>
+<button id="setup-toggle" class="tail" data-inspector="setup" aria-controls="setup" aria-expanded="true">Setup</button>
+<button id="media-toggle" data-inspector="media-panel" aria-controls="media-panel" aria-expanded="false">Media</button>
+<button id="sound" disabled aria-pressed="false">Enable sound</button>
+<button id="fullscreen" disabled>Full screen</button>
+</div>
+<div class="session-layout">
+  <div class="display">
+    <canvas id="screen" hidden tabindex="0" aria-label="Machine screen and keyboard"></canvas>
+    <div class="empty-screen"><strong>Machine stopped</strong>Choose ROM files in Setup, then boot.</div>
+  </div>
+  <aside class="inspector" id="inspector" aria-label="Machine settings">
+  <section id="setup" aria-labelledby="setup-title">
+  <h2 id="setup-title">Firmware</h2>
 <fieldset id="media">
-<legend>ROMs and media</legend>
+
 <label><span id="os-label">OS ROM</span> <input type="file" id="os"></label>
 <label>BASIC ROM <input type="file" id="basic"></label>
 <div id="cpc">
@@ -33,16 +41,18 @@ canvas:fullscreen{width:100%;height:100%;background:#000}
 <label>PRG (optional) <input type="file" id="prg" accept=".prg"></label>
 </div>
 </fieldset>
+</section>
+<section id="media-panel" hidden aria-labelledby="media-title">
+<h2 id="media-title">Disk media</h2>
 <div class="row" id="drive">
 <label>Drive A DSK <input type="file" id="disk" accept=".dsk"></label>
-<button id="save-disk" disabled>Save DSK</button><button id="eject" disabled>Eject</button><output id="disk-status"></output>
+<button id="save-disk" disabled>Save DSK</button><button id="eject" disabled>Eject</button>
 </div>
 <section id="d64-controls" hidden aria-label="C64 disk files">
 <div class="row"><label>Browse D64 <input type="file" id="d64" accept=".d64"></label>
 <button id="new-d64" disabled>Create blank D64</button>
 <button id="copy-d64" disabled>Make writable copy</button>
-<button id="save-d64" disabled>Download D64</button>
-<output id="d64-status"></output></div>
+<button id="save-d64" disabled>Download D64</button></div>
 <div class="row" id="d64-entries" hidden>
 <label id="d64-program">Program <select id="d64-entry"></select></label>
 <button id="drive8" disabled aria-pressed="false">Mount as drive 8</button>
@@ -50,12 +60,15 @@ canvas:fullscreen{width:100%;height:100%;background:#000}
 <button id="d64-export" disabled>Extract PRG</button>
 </div>
 </section>
-<div class="row"><button id="boot">Boot</button><button id="pause" disabled>Pause</button>
-<button id="stop" disabled>Stop</button><button id="load" hidden>Load PRG</button>
-<button id="sound" disabled aria-pressed="false">Enable sound</button><button id="fullscreen" disabled>Full screen</button></div>
+</section>
+</aside>
+</div>
+<div class="statusbar"><output id="status" role="status">Supply ROM files to boot.</output>
+<span class="mounted-media"><output id="disk-status"></output><output id="d64-status"></output></span>
+<span>Click the display for keyboard input</span></div>
 <div id="error" role="alert"></div>
-<output id="status">Supply ROM files to boot.</output>
-<canvas id="screen" hidden tabindex="0" aria-label="Machine screen and keyboard"></canvas>
+<div class="auxiliary">
+<details id="input-panel"><summary>Keyboard and joystick</summary>
 <section id="joystick" hidden>
 <div class="row">
 <label>Screen keys <select id="joystick-port">
@@ -72,6 +85,9 @@ canvas:fullscreen{width:100%;height:100%;background:#000}
 <label>Type into machine <input id="line" maxlength="80" spellcheck="false"></label>
 <button>Send with Enter</button>
 </form>
-<p>Click the screen for keyboard input. Load a C64 PRG after the ready prompt appears, then use RUN or SYS as appropriate.</p>
+</details>
+</div>
+</main>
 <script type="module" src="./retro-view.js"></script>
+</body>
 </html>

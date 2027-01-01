@@ -64,7 +64,14 @@ test('complete export carries every inventoried file and boots the 386 CLI', asy
     const data = await readFile(join(target, path))
     assert.equal(createHash('sha256').update(data).digest('hex'), expected, path)
   }
-  assert.match(await readFile(join(target, 'index.html'), 'utf8'), /pc-emulator\/player\/index.html/)
+  assert.match(await readFile(join(target, 'index.html'), 'utf8'), /href="\.\/pc.html"/)
+  const pcWorkspace = await readFile(join(target, 'pc.html'), 'utf8')
+  assert.match(pcWorkspace, /pc-emulator\/player\/player.js/)
+  const controlIds = html => [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1])
+  const workspaceIds = new Set(controlIds(pcWorkspace))
+  assert.equal(workspaceIds.size, controlIds(pcWorkspace).length)
+  const upstreamPlayer = await readFile(join(target, 'pc-emulator/player/index.html'), 'utf8')
+  for (const id of controlIds(upstreamPlayer)) assert.ok(workspaceIds.has(id), id)
   assert.match(await readFile(join(target, 'LAB.md'), 'utf8'), /Run to A>/)
   const paused = JSON.parse(run(target, 'crispemu.js', 'lab', '--cpu', 'i8085',
     '--break', '2', '--memory', '0', '--history'))

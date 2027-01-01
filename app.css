@@ -1,0 +1,147 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+:root {
+  color-scheme: dark;
+  --bg: #121419;
+  --panel: #1b1e26;
+  --raised: #262a34;
+  --border: #343945;
+  --text: #f0f1f4;
+  --muted: #aeb5c3;
+  --accent: #f4c778;
+  --screen: #0a0c11;
+  color: var(--text);
+  background: var(--bg);
+  font: 15px/1.45 system-ui, sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box }
+body { margin: 0 }
+[hidden] { display: none !important }
+h1, h2, p { margin: 0 }
+a { color: inherit; text-decoration-color: var(--muted); text-underline-offset: .2em }
+button, .button, input, select, textarea { font: inherit; color: inherit }
+button, .button, select, input:not([type=checkbox]), textarea {
+  border: 1px solid var(--border);
+  background: var(--raised);
+  border-radius: .45rem;
+  padding: .42rem .66rem;
+  min-width: 0;
+  max-width: 100%;
+}
+button, .button { cursor: pointer; white-space: nowrap; text-decoration: none }
+.button { display: inline-flex; gap: .75rem; align-items: center }
+button:hover:not(:disabled), .button:hover { border-color: var(--muted) }
+:disabled { opacity: .48; cursor: default }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px }
+.primary { background: var(--accent); border-color: var(--accent); color: #241a0b; font-weight: 680 }
+input[type=file] { display: block; width: 100%; font-size: .85rem }
+input::file-selector-button { font: inherit; margin-right: .55rem }
+select { text-overflow: ellipsis }
+fieldset { min-width: 0; border: 0; padding: 0; margin: 0 }
+.app-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 3.65rem;
+  padding: .55rem clamp(1rem, 3vw, 2.25rem);
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+.brand { display: inline-flex; align-items: center; gap: .65rem; font-size: 1.13rem; font-weight: 720; text-decoration: none }
+.brand-mark {
+  display: grid; place-items: center; width: 1.8rem; height: 1.8rem;
+  border-radius: .4rem; background: var(--accent); color: var(--bg);
+}
+.tool-menu { position: relative; z-index: 2 }
+summary { cursor: pointer; font-weight: 650 }
+.tool-menu summary { padding: .35rem .65rem }
+.tool-menu nav {
+  position: absolute; right: 0; top: calc(100% + .35rem);
+  display: grid; width: max-content; min-width: 12rem; padding: .35rem;
+  border: 1px solid var(--border); border-radius: .55rem;
+  background: var(--panel); box-shadow: 0 .65rem 2rem #0007;
+}
+.tool-menu a { text-decoration: none; padding: .5rem .65rem; border-radius: .3rem }
+.tool-menu a:hover { background: var(--raised) }
+.library, .app-footer { width: min(100% - 2rem, 76rem); margin-inline: auto }
+.library { padding: clamp(2.35rem, 6vw, 4.5rem) 0 2.5rem }
+.library-heading { margin-bottom: 1.65rem }
+.library h1 { font-size: clamp(2rem, 4vw, 3.25rem); letter-spacing: -.05em; line-height: 1.08; margin-bottom: .65rem }
+.library p, .tool-grid span, .hint, .app-footer { color: var(--muted) }
+.machine-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem }
+.machine-card { overflow: hidden; border: 1px solid var(--border); border-radius: .8rem; background: var(--panel); display: grid; grid-template-rows: auto 1fr }
+.machine-display {
+  padding: clamp(1.2rem, 3vw, 2rem); min-height: 10.75rem;
+  display: flex; flex-direction: column; justify-content: flex-end;
+  background: var(--screen); border-bottom: 1px solid var(--border);
+  font: 700 clamp(1.75rem, 3.9vw, 3.25rem)/1 ui-monospace, Menlo, monospace;
+  letter-spacing: -.07em;
+}
+.machine-display small { font-size: .69rem; letter-spacing: .12em; margin-top: .75rem }
+.pc-display { color: #f9d997; background: #251e16 }
+.c64-display { color: #c3b9fa; background: #211d34 }
+.cpc-display { color: #a4dec1; background: #142823 }
+.machine-body { padding: 1.15rem; display: grid; justify-items: start; gap: .6rem; grid-template-rows: auto 1fr auto }
+.machine-body h2, .library-tools h2 { font-size: 1.08rem }
+.machine-body .button { margin-top: .45rem }
+.library-tools { margin-top: 2rem }
+.tool-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .65rem; margin-top: .7rem }
+.tool-grid a { display: grid; gap: .3rem; background: var(--panel); border: 1px solid var(--border); border-radius: .5rem; padding: .85rem; text-decoration: none }
+.tool-grid a:hover { border-color: var(--muted) }
+.tool-grid span { font-size: .86rem }
+.app-footer { display: flex; flex-wrap: wrap; gap: 1rem; border-top: 1px solid var(--border); padding-block: 1rem; font-size: .85rem }
+.session { width: min(100% - 2rem, 100rem); margin: 1rem auto 1.5rem }
+.session-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: .5rem 1rem; margin-bottom: .8rem }
+.session-title h1 { font-size: 1.32rem }
+.session-title a { color: var(--muted); font-size: .87rem }
+.toolbar, .row, .floppy-row, .typing-row, #serial-form {
+  display: flex; align-items: center; flex-wrap: wrap; gap: .45rem;
+}
+.toolbar { padding: .55rem; background: var(--panel); border: 1px solid var(--border); border-radius: .6rem .6rem 0 0 }
+.toolbar .tail { margin-left: auto }
+.row, .floppy-row, .typing-row { margin: .55rem 0 }
+.session-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 21rem) }
+.session-layout:has(> aside[hidden]) { grid-template-columns: minmax(0, 1fr) }
+.display {
+  display: grid; place-items: center; position: relative; min-height: min(66vh, 37rem);
+  background: var(--screen); border: 1px solid var(--border); border-top: 0; overflow: hidden;
+}
+.display canvas { display: block; width: 100%; height: auto; max-height: 72vh; object-fit: contain; image-rendering: pixelated }
+.display canvas:focus-visible { outline-offset: -3px }
+.display canvas:fullscreen { width: 100%; height: 100%; max-height: none; background: #000 }
+.empty-screen { color: var(--muted); padding: 1rem; text-align: center }
+.empty-screen strong { display: block; color: var(--text); font-size: 1.1rem; margin-bottom: .45rem }
+.inspector { min-width: 0; background: var(--panel); border: 1px solid var(--border); border-top: 0; padding: .8rem; max-height: 74vh; overflow-y: auto }
+.inspector h2 { font-size: .98rem; margin-bottom: .65rem }
+.inspector label:not(.write-protect) { display: grid; gap: .22rem; margin-block: .55rem }
+.inspector button { white-space: normal }
+.statusbar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .3rem 1rem; padding: .5rem .7rem; border: 1px solid var(--border); border-top: 0; background: var(--panel); color: var(--muted); font-size: .84rem }
+#status { color: var(--text) }
+#error { color: #ffb4a9; margin: .3rem 0 }
+#error:empty { display: none }
+.auxiliary { display: grid; gap: .6rem; margin-top: .7rem }
+.auxiliary > details { padding: .65rem .8rem; border: 1px solid var(--border); background: var(--panel); border-radius: .5rem }
+#joystick-pad button { touch-action: none }
+#screen-panel.expanded { position: fixed; inset: 0; z-index: 5; background: var(--screen); display: grid; grid-template-rows: auto minmax(0, 1fr) auto }
+#screen-panel.expanded .display { min-height: 0 }
+#screen-panel.expanded canvas { max-height: 100%; height: 100% }
+.pc-fullscreen, .pc-fullscreen body { overflow: hidden }
+#serial { max-height: 12rem; overflow: auto; white-space: pre-wrap; background: var(--screen); padding: .7rem }
+@media (max-width: 750px) {
+  .session-layout { grid-template-columns: minmax(0, 1fr) }
+  .inspector { max-height: none }
+  .display { min-height: min(50vh, 26rem) }
+  .toolbar .tail { margin-left: 0 }
+}
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+.display canvas:not([hidden]) + .empty-screen { display: none }
+.pc-session:has(#serial-panel[hidden]) .empty-screen { position: absolute; display: block; pointer-events: none }
+.toolbar [aria-expanded=true] { border-color: var(--accent) }
+#screen-panel.expanded .session-layout { grid-template-columns: minmax(0, 1fr); min-height: 0 }
+#screen-panel.expanded .inspector { display: none }
+#screen-panel.expanded .toolbar [data-inspector] { display: none }
+#screen-panel.expanded #screen-controls { min-height: 0 }
+#joystick, #typing { padding: .35rem 0 }
+.write-protect { display: flex; align-items: center; gap: .35rem }
+.pc-fullscreen .app-bar { visibility: hidden }
+#input-panel:has(#typing[hidden]), .mounted-media:not(:has(output:not(:empty))) { display: none }
+.mounted-media output { overflow-wrap: anywhere }

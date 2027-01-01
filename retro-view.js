@@ -2,6 +2,7 @@
 import {createRetro, keyCode, joystickBits, CPC_DISK_LIMIT, PRG_LIMIT} from './retro.js'
 import {openD64, D64_LIMIT} from './d64.js'
 import {createRetroAudio} from './retro-audio.js'
+import {showInspector} from './session-layout.js'
 
 const get = id => document.getElementById(id)
 const machine = get('machine'), screen = get('screen')
@@ -161,6 +162,7 @@ get('boot').onclick = async () => {
     port.options[2].hidden = id !== 'c64'
     screen.hidden = get('joystick').hidden = get('typing').hidden = false
     status.value = 'Running'
+    showInspector()
     screen.focus()
     timer = setInterval(tick, 20)
   } catch (cause) { if (ticket === launch) failed(cause) }
@@ -168,6 +170,8 @@ get('boot').onclick = async () => {
 machine.onchange = () => {
   stop('Supply ROM files to boot.')
   error.textContent = ''
+  get('machine-title').textContent = machine.selectedOptions[0].textContent
+  showInspector('setup')
   get('os-label').textContent = machine.value === 'c64' ? 'KERNAL ROM' : 'OS ROM'
   get('drive').hidden = get('cpc').hidden = machine.value !== 'cpc6128'
   get('d64-controls').hidden = get('c64').hidden = machine.value !== 'c64'
@@ -190,6 +194,7 @@ pause.onclick = () => {
     timer = setInterval(tick, 20)
     pause.textContent = 'Pause'
     status.value = 'Running'
+    showInspector()
     screen.focus()
   }
 }
@@ -415,6 +420,12 @@ get('typing').onsubmit = event => {
     error.textContent = ''
   } catch (cause) { error.textContent = cause.message }
 }
+const requestedMachine = new URLSearchParams(window.location.search).get('machine')
+if (Array.from(machine.options).some(option => option.value === requestedMachine)) {
+  machine.value = requestedMachine
+  machine.onchange()
+}
+
 window.addEventListener('pagehide', () => {
   d64Request++
   stop('Stopped')

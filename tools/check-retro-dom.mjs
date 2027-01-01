@@ -10,7 +10,7 @@ import {pathToFileURL} from 'node:url'
 const [bundle, roms] = process.argv.slice(2)
 if (!bundle || !roms) throw Error('Provide the portable directory and Crispwright static ROM directory')
 const {JSDOM} = createRequire(import.meta.url)(process.env.JSDOM_PATH || 'jsdom')
-const dom = new JSDOM(readFileSync(join(bundle, 'retro.html'), 'utf8'))
+const dom = new JSDOM(readFileSync(join(bundle, 'retro.html'), 'utf8'), {url: 'http://localhost/retro.html?machine=c64'})
 const {window} = dom
 globalThis.window = window
 globalThis.document = window.document
@@ -54,6 +54,14 @@ window.HTMLCanvasElement.prototype.getContext = () => ({putImageData(image) {
 }})
 await import(pathToFileURL(resolve(bundle, 'retro-view.js')))
 const $ = id => document.getElementById(id)
+assert.equal($('machine').value, 'c64')
+assert.equal($('machine-title').textContent, 'Commodore 64')
+assert.equal($('setup').hidden, false)
+$('media-toggle').click()
+assert.equal($('media-panel').hidden, false)
+assert.equal($('setup').hidden, true)
+$('media-toggle').click()
+assert.equal($('inspector').hidden, true)
 function inputFile(id, name, bytes) {
   Object.defineProperty($(id), 'files', {configurable: true, value: [
     {name, size: bytes.length, arrayBuffer: async () => bytes.buffer}
@@ -103,6 +111,10 @@ for (const machine of ['cpc6128', 'c64']) {
   }
   await $('boot').onclick()
   assert.equal($('status').value, 'Running')
+  assert.equal($('inspector').hidden, true)
+  $('media-toggle').click()
+  assert.equal($('media-panel').hidden, false)
+  $('media-toggle').click()
   tick(150)
   assert.equal($('screen').width, cpc ? 768 : 392)
   assert.equal($('screen').height, 272)

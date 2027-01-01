@@ -1,0 +1,43 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Countdown · CrispEmu</title>
+<style>
+  :root { background:#111920; color:#f0f3f5; font:1rem/1.5 system-ui }
+  body { max-width:42rem; margin:8vh auto; padding:0 1rem }
+  h1 { font-size:clamp(2rem,7vw,3rem); margin:.3em 0 }
+  p, th, label { color:#b8cbd3 }
+  a, strong, output { color:#8ce4bd }
+  input, button { font:inherit; border:0; border-radius:.3rem; padding:.45rem }
+  button { background:#8ce4bd; color:#10252c; padding-inline:1rem; cursor:pointer }
+  table { width:100%; margin:2rem 0; border-collapse:collapse; text-align:right }
+  td, th { padding:.65rem 0; border-bottom:1px solid #354450 }
+  :first-child:is(th,td) { text-align:left }
+  td, strong { font-family:monospace }
+  input[type=range] { width:100%; padding:0; margin:1rem 0; accent-color:#8ce4bd }
+  #bits { display:flex; gap:1%; margin-top:1rem }
+  #bits span { flex:1; text-align:center; background:#283945; padding:.6em 0; border-radius:.3rem }
+  #bits .on { background:#8ce4bd; color:#10252c }
+</style>
+<strong>CrispEmu / CPU workbench</strong>
+<h1>Countdown</h1>
+<p><a href="./index.html">← Machines</a></p>
+<p>Three CPUs count down to one. Compare guest cycles and scrub through the bytes written to RAM at $4000.</p>
+<form>
+  <label>Start <input id="count" type="number" min="1" max="255" required value="8"></label>
+  <button>Run all</button>
+</form>
+<p id="status" role="status">Loading cores… Check the local installation and HTTP server if this persists.</p>
+<table>
+  <thead><tr><th>CPU</th><th>Steps</th><th>Cycles</th><th>Byte</th></tr></thead>
+  <tbody></tbody>
+</table>
+<label for="cursor">Write <output id="position"></output></label>
+<input type="range" min="1" max="8" value="1" id="cursor">
+<div id="bits"></div>
+
+<p><a href="https://github.com/CrispStrobe/CrispEmu">Source and CLI</a> · <a href="./LICENSE">MPL 2.0</a> · <a href="./cpu-cores/NOTICE.md">CPU notices</a> · <a href="./pc-emulator/NOTICE.md">PC notices</a></p>
+<script type="module" src="./view.js"></script>
+</html>

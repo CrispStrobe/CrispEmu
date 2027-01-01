@@ -1,0 +1,168 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- UI for the pinned player module. Keep its control IDs in sync with pc-emulator/player/index.html. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>386 PC · CrispEmu</title>
+  <link rel="stylesheet" href="./app.css">
+  <script type="module" src="./session-layout.js"></script>
+  <script type="module" src="./pc-emulator/player/player.js"></script>
+</head>
+<body>
+  <header class="app-bar"><a class="brand" href="./index.html"><span class="brand-mark" aria-hidden="true">▰</span>CrispEmu</a>
+    <a href="./index.html">Machines</a></header>
+  <main class="session pc-session">
+    <div class="session-title"><h1>386 PC</h1></div>
+    <div id="screen-panel">
+      <div class="toolbar" aria-label="Machine controls">
+        <button id="demo" type="button" class="primary" disabled>Run demo</button>
+        <button id="boot" type="submit" form="media" disabled>Boot</button>
+        <button id="run" disabled>Resume</button>
+        <button id="pause" disabled>Pause</button>
+        <button id="reset" disabled>Reset</button>
+        <label id="speed-control">Speed
+          <select id="speed">
+            <option value="0.5">0.5×</option>
+            <option value="1" selected>1×</option>
+            <option value="2">2×</option>
+            <option value="4">4×</option>
+          </select>
+        </label>
+        <button class="tail" data-inspector="setup" aria-controls="setup" aria-expanded="true">Setup</button>
+        <button data-inspector="media-panel" aria-controls="media-panel" aria-expanded="false">Media</button>
+        <button id="expand" aria-pressed="false">Full screen</button>
+        <button id="cancel-boot" type="button" hidden disabled>Cancel boot</button>
+      </div>
+      <div class="session-layout">
+        <div class="display">
+          <canvas id="screen" width="640" height="400" tabindex="0"
+            aria-label="386 display and keyboard" aria-describedby="keyboard-hint mouse-hint"></canvas>
+          <div class="empty-screen"><strong>Machine stopped</strong>Run the demo or choose a BIOS ROM in Setup.</div>
+        </div>
+        <aside class="inspector" id="inspector" aria-label="Machine settings">
+          <section id="setup" aria-labelledby="pc-setup">
+            <h2 id="pc-setup">Configuration</h2>
+            <form id="media">
+              <fieldset id="media-fields">
+                <label>Machine
+                  <select name="profile" id="profile">
+                    <option value="at">386 AT · CGA</option>
+                    <option value="freedos-vga">386 AT · VGA</option>
+                  </select>
+                </label>
+                <label>Execution
+                  <select name="execution" id="execution">
+                    <option value="interpreter">Interpreter</option>
+                    <option value="wasm">WASM blocks (experimental)</option>
+                  </select>
+                </label>
+                <label>BIOS ROM <input type="file" name="bios" required></label>
+                <label id="vga-slot" hidden>VGA ROM <input type="file" name="vga-rom" disabled></label>
+                <label id="boot-order-slot" hidden>Boot order
+                  <select id="boot-order" disabled>
+                    <option value="floppy-first">Floppy, then hard disk</option>
+                    <option value="disk-first">Hard disk, then floppy</option>
+                  </select>
+                </label>
+                <div class="boot-floppy">
+                  <label>Floppy <input type="file" name="floppy"></label>
+                  <label class="write-protect"><input id="boot-floppy-protect" type="checkbox"> Write-protect floppy</label>
+                </div>
+                <label>ATA disk <input type="file" name="hdd"></label>
+                <label id="ata-layout-slot" hidden>ATA heads × sectors
+                  <input id="ata-layout" placeholder="4x17" maxlength="6" autocomplete="off" spellcheck="false">
+                </label>
+              </fieldset>
+            </form>
+          </section>
+          <section id="media-panel" hidden aria-labelledby="pc-media">
+            <h2 id="pc-media">Disk media</h2>
+            <div class="row"><button id="save" disabled>Save floppy</button><button id="save-hdd" disabled>Save hard disk</button></div>
+            <label id="floppy-write-guard" class="write-protect" hidden>
+              <input id="discard-floppy-writes" type="checkbox"> Allow discarding unsaved floppy writes
+            </label>
+            <label id="hdd-write-guard" class="write-protect" hidden>
+              <input id="discard-hdd-writes" type="checkbox"> Allow discarding unsaved hard-disk writes
+            </label>
+            <details id="floppy-panel" hidden>
+              <summary>Change floppy</summary>
+              <div class="floppy-row">
+                <label>Floppy image <input id="swap-floppy-file" type="file" aria-describedby="floppy-hint"></label>
+                <label class="write-protect"><input id="swap-floppy-protect" type="checkbox"> Write-protect floppy</label>
+                <button id="mount-floppy" disabled>Mount in A:</button>
+                <button id="eject-floppy" disabled>Eject floppy</button>
+                <button id="browse-floppy-files" disabled>Browse files</button>
+              </div>
+              <div class="floppy-row">
+                <label>Files for new floppy <input id="new-floppy-files" type="file" multiple
+                  aria-describedby="new-floppy-hint"></label>
+                <select id="blank-floppy-size" aria-label="New floppy capacity">
+                  <option value="360">360 KiB</option>
+                  <option value="1200">1200 KiB</option>
+                  <option value="1440" selected>1440 KiB</option>
+                </select>
+                <button id="create-floppy" disabled>New FAT12 floppy</button>
+              </div>
+              <div class="floppy-row" id="floppy-files" hidden>
+                <label>Files in snapshot <select id="floppy-file-list"></select></label>
+                <button id="download-floppy-file">Download file</button>
+              </div>
+              <p id="new-floppy-hint">Use DOS 8.3 names such as HELLO.BAS. Leave the file selection empty for a blank disk.</p>
+              <p id="floppy-hint">Use Save floppy first to keep changes before swapping or ejecting.</p>
+            </details>
+          </section>
+        </aside>
+      </div>
+      <div class="statusbar" id="screen-controls">
+        <span id="status" role="status">Choose a BIOS ROM or run the demo</span>
+        <span id="floppy-status" role="status"></span>
+        <span id="keyboard-hint">Focus the display to type. Shift+Esc releases the keyboard.
+          <span id="mouse-hint" hidden>Use the guest mouse over the display.</span>
+        </span>
+        <p id="error" role="alert" hidden></p>
+      </div>
+    </div>
+    <div class="auxiliary">
+      <details id="typing-panel" hidden>
+        <summary>Type into guest</summary>
+        <form id="typing-form">
+          <fieldset id="typing-controls" disabled>
+            <div class="typing-row">
+              <label>Text <input id="typing-input" autocomplete="off" autocapitalize="off" spellcheck="false"
+                aria-describedby="typing-hint"></label>
+              <button type="submit" value="enter">Type + Enter</button>
+              <button type="submit">Type</button>
+            </div>
+            <p id="typing-hint">Printable ASCII using US keyboard positions.</p>
+            <div class="typing-row" role="group" aria-label="Guest keys">
+              <button type="button" data-pc-key="Escape">Esc</button>
+              <button type="button" data-pc-key="Tab">Tab</button>
+              <button type="button" data-pc-key="Backspace">Backspace</button>
+              <button type="button" data-pc-key="ArrowLeft" aria-label="Left arrow">←</button>
+              <button type="button" data-pc-key="ArrowUp" aria-label="Up arrow">↑</button>
+              <button type="button" data-pc-key="ArrowDown" aria-label="Down arrow">↓</button>
+              <button type="button" data-pc-key="ArrowRight" aria-label="Right arrow">→</button>
+            </div>
+          </fieldset>
+        </form>
+      </details>
+      <details id="serial-panel" hidden>
+        <summary>COM1</summary>
+        <pre id="serial"></pre>
+        <form id="serial-form">
+          <label>Send ASCII <input id="serial-input" maxlength="128" autocomplete="off" spellcheck="false"></label>
+          <button id="serial-send" type="submit" disabled>Send line</button>
+          <button id="serial-discard" type="button" disabled>Discard queued input</button>
+          <span id="serial-status" role="status"></span>
+        </form>
+      </details>
+      <details id="execution-panel" hidden>
+        <summary>Execution statistics</summary>
+        <span id="execution-stats"></span>
+      </details>
+    </div>
+  </main>
+</body>
+</html>

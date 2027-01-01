@@ -36,14 +36,15 @@ export async function exportBench(target, {cpu = join(root, 'cpu-cores'), pc} = 
     files.set('MACHINES.md', await readFile(join(root, 'MACHINES.md')))
     const guide = await readFile(join(root, 'README.md'), 'utf8')
     files.set('LAB.md', guide.slice(guide.indexOf('## Processor lab'), guide.indexOf('## Countdown')))
-    for (const file of ['lab.html', 'lab.js', 'retro.html', 'retro.js', 'retro-view.js', 'd64.js', 'retro-audio.js', 'retro-cli.js', 'lab-cli.js', 'v7-cli.js', 'lab-worker.js', 'lab-view.js', 'trainers.js', 'boards.js', 'esp32.js', 'computers.js', 'pdp11.js', 'intel-hex.js', 'debugger.js', 'avr.js', 'arm.js', 'emu8052.js', 'm68k.js', 'esp8266.js'])
+    for (const file of ['pc.html', 'session-layout.js', 'lab.html', 'lab.js', 'retro.html', 'retro.js', 'retro-view.js', 'd64.js', 'retro-audio.js', 'retro-cli.js', 'lab-cli.js', 'v7-cli.js', 'lab-worker.js', 'lab-view.js', 'trainers.js', 'boards.js', 'esp32.js', 'computers.js', 'pdp11.js', 'intel-hex.js', 'debugger.js', 'avr.js', 'arm.js', 'emu8052.js', 'm68k.js', 'esp8266.js'])
       files.set(file, await readFile(join(root, file)))
   }
-  for (const file of ['LICENSE', 'cli.js', 'smoke.js', 'view.js', 'countdown.js', 'index.html', 'trace.html', 'trace.js', 'trace-view.js', 'trace-cli.js', 'crispemu.js']) {
+  for (const file of ['LICENSE', 'cli.js', 'smoke.js', 'view.js', 'countdown.js', 'index.html', 'app.css', 'countdown.html', 'trace.html', 'trace.js', 'trace-view.js', 'trace-cli.js', 'crispemu.js']) {
     let source = await readFile(join(root, file), 'utf8')
     if (!pc && file === 'index.html') source = source
-      .replace(/<a id="(?:lab|retro)-link"[^>]+>[^<]+<\/a> · /g, '')
-      .replace(/ · <a href="\.\/pc-emulator\/[^"]+">[^<]+<\/a>/g, '')
+      .replace(/<!-- complete:([a-z]+) -->[\s\S]*?<!-- \/complete:\1 -->/g, '')
+      .replace(/Open a machine to boot firmware, mount a disk, or run a built-in demo\./,
+        'Open a processor tool to run a binary or inspect a program.')
     files.set(file, source)
   }
   files.set('package.json', JSON.stringify({type: 'module', private: true, license: 'MPL-2.0',

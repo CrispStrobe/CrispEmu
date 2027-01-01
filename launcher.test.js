@@ -17,7 +17,7 @@ test('loopback GUI serves the players and WASM without exposing project files', 
   const server = await serve(0)
   t.after(() => server.close())
   const url = 'http://127.0.0.1:' + server.address().port + '/'
-  for (const path of ['', 'trace.html', 'lab.html', 'lab-worker.js', 'engines/stc/emu8051.wasm', 'cpu-cores/demo/index.html', 'pc-emulator/player/index.html']) {
+  for (const path of ['', 'pc.html', 'app.css', 'countdown.html', 'session-layout.js', 'trace.html', 'lab.html', 'lab-worker.js', 'engines/stc/emu8051.wasm', 'cpu-cores/demo/index.html', 'pc-emulator/player/index.html']) {
     const page = await fetch(url + path)
     assert.equal(page.status, 200, path)
     if (path.endsWith('.html')) assert.match(page.headers.get('content-type'), /text\/html/)

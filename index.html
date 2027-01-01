@@ -1,44 +1,76 @@
 <!doctype html>
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CrispEmu · CPU workbench</title>
-<style>
-  :root { background:#111920; color:#f0f3f5; font:1rem/1.5 system-ui }
-  body { max-width:42rem; margin:8vh auto; padding:0 1rem }
-  h1 { font-size:clamp(2rem,7vw,3rem); margin:.3em 0 }
-  p, th, label { color:#b8cbd3 }
-  a, strong, output { color:#8ce4bd }
-  input, button { font:inherit; border:0; border-radius:.3rem; padding:.45rem }
-  button { background:#8ce4bd; color:#10252c; padding-inline:1rem; cursor:pointer }
-  table { width:100%; margin:2rem 0; border-collapse:collapse; text-align:right }
-  td, th { padding:.65rem 0; border-bottom:1px solid #354450 }
-  :first-child:is(th,td) { text-align:left }
-  td, strong { font-family:monospace }
-  input[type=range] { width:100%; padding:0; margin:1rem 0; accent-color:#8ce4bd }
-  #bits { display:flex; gap:1%; margin-top:1rem }
-  #bits span { flex:1; text-align:center; background:#283945; padding:.6em 0; border-radius:.3rem }
-  #bits .on { background:#8ce4bd; color:#10252c }
-</style>
-<strong>CrispEmu / CPU workbench</strong>
-<h1>Countdown</h1>
-<nav><a id="lab-link" href="./lab.html">Processor lab</a> · <a id="retro-link" href="./retro.html">CPC and C64</a> · <a href="./cpu-cores/demo/index.html">CPU ROM runner</a> · <a href="./pc-emulator/player/index.html">386 PC player</a></nav>
-<a id="trace-link" href="./trace.html">Instruction trace →</a>
-<p>Three CPUs count down to one. Compare guest cycles and scrub through the bytes written to RAM at $4000.</p>
-<form>
-  <label>Start <input id="count" type="number" min="1" max="255" required value="8"></label>
-  <button>Run all</button>
-</form>
-<p id="status" role="status">Loading cores… Check the local installation and HTTP server if this persists.</p>
-<table>
-  <thead><tr><th>CPU</th><th>Steps</th><th>Cycles</th><th>Byte</th></tr></thead>
-  <tbody></tbody>
-</table>
-<label for="cursor">Write <output id="position"></output></label>
-<input type="range" min="1" max="8" value="1" id="cursor">
-<div id="bits"></div>
-
-<p><a href="https://github.com/CrispStrobe/CrispEmu">Source and CLI</a> · <a href="./LICENSE">MPL 2.0</a> · <a href="./cpu-cores/NOTICE.md">CPU notices</a> · <a href="./pc-emulator/NOTICE.md">PC notices</a></p>
-<script type="module" src="./view.js"></script>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Machines · CrispEmu</title>
+  <link rel="stylesheet" href="./app.css">
+</head>
+<body>
+  <header class="app-bar">
+    <a class="brand" href="./index.html"><span class="brand-mark" aria-hidden="true">▰</span>CrispEmu</a>
+    <details class="tool-menu">
+      <summary>Tools</summary>
+      <nav aria-label="Tools">
+        <!-- complete:tools -->
+        <a id="lab-link" href="./lab.html">Processor lab</a>
+        <!-- /complete:tools -->
+        <a id="trace-link" href="./trace.html">Instruction trace</a>
+        <a href="./cpu-cores/demo/index.html">CPU ROM runner</a>
+        <a href="./countdown.html">CPU countdown</a>
+      </nav>
+    </details>
+  </header>
+  <main class="library">
+    <header class="library-heading">
+      <h1>Machines</h1>
+      <p>Open a machine to boot firmware, mount a disk, or run a built-in demo.</p>
+    </header>
+    <!-- complete:machines -->
+    <div class="machine-grid">
+      <article class="machine-card">
+        <div class="machine-display pc-display"><span>80386</span><small>IBM PC / AT</small></div>
+        <div class="machine-body">
+          <h2>386 PC</h2>
+          <p>Boot from floppy or ATA disk. Try the built-in demo without a BIOS file.</p>
+          <a class="button primary" href="./pc.html">Open 386 PC <span aria-hidden="true">→</span></a>
+        </div>
+      </article>
+      <article class="machine-card">
+        <div class="machine-display c64-display"><span>C64</span><small>MOS 6510</small></div>
+        <div class="machine-body">
+          <h2>Commodore 64</h2>
+          <p>Boot your ROMs, load PRGs, and browse or edit D64 disk images.</p>
+          <a class="button" href="./retro.html?machine=c64">Open C64 <span aria-hidden="true">→</span></a>
+        </div>
+      </article>
+      <article class="machine-card">
+        <div class="machine-display cpc-display"><span>CPC 6128</span><small>ZILOG Z80</small></div>
+        <div class="machine-body">
+          <h2>Amstrad CPC 6128</h2>
+          <p>Boot your ROMs, attach a DSK image, and export disk changes.</p>
+          <a class="button" href="./retro.html?machine=cpc6128">Open CPC <span aria-hidden="true">→</span></a>
+        </div>
+      </article>
+    </div>
+    <!-- /complete:machines -->
+    <section class="library-tools" aria-labelledby="processor-tools">
+      <h2 id="processor-tools">Processor tools</h2>
+      <div class="tool-grid">
+        <!-- complete:lab -->
+        <a href="./lab.html"><strong>Processor lab</strong><span>Machine profiles, bus wiring, registers, and memory</span></a>
+        <!-- /complete:lab -->
+        <a href="./trace.html"><strong>Instruction trace</strong><span>Breakpoints, memory writes, and step history</span></a>
+        <a href="./cpu-cores/demo/index.html"><strong>CPU ROM runner</strong><span>Run an 8-bit binary</span></a>
+        <a href="./countdown.html"><strong>CPU countdown</strong><span>Compare the same program across three CPUs</span></a>
+      </div>
+    </section>
+  </main>
+  <footer class="app-footer"><a href="https://github.com/CrispStrobe/CrispEmu">Source and CLI</a><a href="./LICENSE">MPL 2.0</a><a href="./cpu-cores/NOTICE.md">CPU notices</a>
+    <!-- complete:notices -->
+    <a href="./pc-emulator/NOTICE.md">PC notices</a>
+    <!-- /complete:notices -->
+  </footer>
+</body>
 </html>
