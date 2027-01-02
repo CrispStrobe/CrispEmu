@@ -53,7 +53,8 @@ Choose **NES** in Machines to boot the original demo. Use **Open ROM** to
 load a local cartridge. The player runs the pinned MIT-licensed
 [CrispNES](https://github.com/CrispStrobe/CrispNES) WebAssembly package.
 Start it locally with `node crispemu.js gui`. The complete portable export
-includes the same player and cartridge.
+includes the same player and cartridge. Open **Debugger** in the NES player
+for CPU registers, read-only memory, instruction stepping and a breakpoint.
 
 ## Processor lab
 
