@@ -62,6 +62,22 @@ test('NES library entry serves the player, emulator and original cartridge', asy
   }
 })
 
+test('library C64 engine links serve two independent cores and the open ROM set', async t => {
+  const server = await serve(0)
+  t.after(() => server.close())
+  const base = 'http://127.0.0.1:' + server.address().port + '/'
+  const library = await (await fetch(base)).text()
+  assert.match(library, /href="\.\/crispc64\/web\/player\.html"/)
+  assert.match(library, /href="\.\/retro\.html\?machine=c64"/)
+  await WebAssembly.compileStreaming(await fetch(base + 'crispc64/dist/web/crispc64.wasm'))
+  for (const [file, size] of [['basic.bin', 8192], ['kernal.bin', 8192], ['chargen.bin', 4096]]) {
+    const response = await fetch(base + 'crispc64/roms/' + file)
+    assert.equal(response.status, 200)
+    assert.equal((await response.arrayBuffer()).byteLength, size)
+  }
+  assert.equal((await fetch(base + 'crispnes/web/vendor/jsnes/jsnes.min.js')).status, 200)
+})
+
 test('local GUI serves the lab adapters and their dependency graphs', async t => {
   const server = await serve(0)
   t.after(() => server.close())

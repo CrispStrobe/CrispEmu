@@ -8,7 +8,8 @@ A chip instruction set, a complete computer and an execution mode are separate p
 | --- | --- | --- |
 | W65C02, NMOS 6502, Z80 | CPU callbacks, ROM CLI and player, instruction trace | Flat RAM in the debugger. NMOS targets documented instructions. Z80 steps instructions. |
 | 80386 AT | PC worker, PC CLI and player | Functional devices, built-in demo and user media. Experimental WASM acceleration is an execution option. |
-| NES | Cartridge player | MIT CrispNES WASM with built-in original demo, local cartridges, keyboard and touch controls, audio and full screen. |
+| NES | Cartridge player | CrispNES WASM and JSNES JavaScript with an original demo and local cartridges. CrispNES provides the CPU debugger and portable save states. |
+| CrispC64 | Cartridge and program player | Open BASIC, MIT demo, local PRG and CRT, keyboard, joystick, SID audio, and save states. |
 | 8085 | Processor lab, CLI and session API | Instruction execution with local address latch, input ports and TRAP/RST interrupt injection. |
 | RCA CDP1802 | Processor lab, CLI and session API | 64 KiB, INP and OUT ports, EF1–4, Q, IDL and DMA input. |
 | 8086 and 8088 | Processor lab, CLI and session API | Real-mode raw programs on two functional boards. 8088 adds estimated timings with fallback counts. |

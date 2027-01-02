@@ -47,6 +47,12 @@ node crispemu.js pc --demo --guest-ms 8 --serial-in 4:88
 
 The first two commands print JSON. The PC command prints `386 demo ready` and echoes `X`. See [PC options](pc-emulator/README.md) for BIOS, disks, keyboard, video capture and experimental WASM execution. Supply your own guest media. The PC player is separate from the 8-bit debugger.
 
+## Commodore 64
+
+Machines offers the CrispC64 player for the original demo, open BASIC,
+local PRG or CRT media and quick saves. Choose **floooh/chips** for
+CrispBASIC Compact and the writable Drive 8 workflow.
+
 ## NES
 
 Choose **NES** in Machines to boot the original demo. Use **Open ROM** to
@@ -55,6 +61,12 @@ load a local cartridge. The player runs the pinned MIT-licensed
 Start it locally with `node crispemu.js gui`. The complete portable export
 includes the same player and cartridge. Open **Debugger** in the NES player
 for CPU registers, read-only memory, instruction stepping and a breakpoint.
+Use the engine selector for the independent JSNES JavaScript core.
+
+On macOS, with the local GUI server running, run
+`swift check-retro-intake.swift http://127.0.0.1:8000/crispc64/web/player.html`
+to check BASIC typing, video and state restore in non-activating WebKit.
+The same probe accepts the NES player URL, with or without `?engine=jsnes`.
 
 ## Processor lab
 
