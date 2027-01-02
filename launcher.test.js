@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
+import {readFile} from 'node:fs/promises'
 import {test} from 'node:test'
+import {createI80386Target} from './pc-emulator/src/i80386-target.js'
 import {serve} from './crispemu.js'
 
 test('launcher routes CPU and PC commands from another working directory', () => {
@@ -22,7 +24,7 @@ test('loopback GUI serves the players and WASM without exposing project files', 
     assert.equal(page.status, 200, path)
     if (path.endsWith('.html')) assert.match(page.headers.get('content-type'), /text\/html/)
   }
-  for (const path of ['firmware/cpc/cpc-firmware.rom', 'firmware/pc/cga-bars.rom', 'firmware/c64/compact-c64.prg']) {
+  for (const path of ['firmware/cpc/cpc-firmware.rom', 'firmware/pc/cga-bars.rom', 'firmware/pc/pdos86/flop360.img', 'firmware/c64/compact-c64.prg']) {
     const rom = await fetch(url + path)
     assert.equal(rom.status, 200)
     assert.equal(rom.headers.get('content-type'), 'application/octet-stream')
@@ -53,4 +55,17 @@ test('local GUI serves the lab adapters and their dependency graphs', async t =>
   await visit(base + 'lab.js')
   assert.ok(visited.has(base + 'cpu-cores/src/w65c02.js'))
   assert.ok(visited.has(base + 'engines/trainers/i8155.js'))
+})
+
+test('the bundled PDOS BIOS delivers AT keyboard interrupts to the BIOS key buffer', async () => {
+  const {adapter, target} = await createI80386Target({})
+  try {
+    adapter.loadBiosRom(await readFile(new URL('./firmware/pc/pdos86/at-bios.rom', import.meta.url)))
+    adapter.machine.reset()
+    adapter.advanceNs(200_000_000)
+    assert.equal(target.keyIn(0x20), true)
+    adapter.advanceNs(140_000_000)
+    assert.equal(target.readMem('mem', 0x41c, 1)[0], 0x20)
+    assert.equal(target.readMem('mem', 0x41e, 1)[0], 'd'.charCodeAt(0))
+  } finally { target.destroy?.() }
 })

@@ -12,6 +12,6 @@ The two optional 386 WASM modules ship with their C sources and the correspondin
 build and digest records under `wasm/`. Firmware, disks and operating system
 images are supplied by the caller.
 
-CrispEmu adds a firmware loader hook to `player/player.js` so its
-standalone ROM examples use the same session and media safeguards.
+CrispEmu adds a bundled media loader hook to `player/player.js` so its
+ROM examples and floppy preset use the same session and media safeguards.
 The core and device implementations are unmodified.

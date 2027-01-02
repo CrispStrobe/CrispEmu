@@ -21,6 +21,7 @@
           <option value="keyboard">Keyboard and serial</option>
           <option value="cga-bars">CGA color chart</option>
           <option value="register-math">32-bit register math</option>
+          <option value="pdos86">PDOS/86 floppy</option>
         </select></label>
         <button id="demo" type="button" class="primary" disabled>Run example</button>
         <button id="boot" type="submit" form="media" disabled>Boot</button>
@@ -40,6 +41,7 @@
         <button id="expand" aria-pressed="false">Full screen</button>
         <button id="cancel-boot" type="button" hidden disabled>Cancel boot</button>
       </div>
+      <p id="pc-example-hint" hidden>PDOS/86 loads silently for about 90 guest seconds. At the PCOMM prompt, type DIR or TYPE README.TXT.</p>
       <div class="session-layout">
         <div class="display">
           <canvas id="screen" width="640" height="400" tabindex="0"

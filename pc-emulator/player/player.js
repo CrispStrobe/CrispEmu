@@ -111,9 +111,11 @@ function controls() {
     const serialStatus = queued ? (running ? 'Sending…' : 'Queued while paused') : '';
     if (element('serial-status').textContent !== serialStatus) element('serial-status').textContent = serialStatus;
     const bootStatus = pendingBoot?.rollingBack ? 'Ending startup…' : 'Starting…';
-    const state = booting ? bootStatus : running ? (owner.demo ? 'Demo running' : 'Running') : owner ? 'Paused' :
+    const state = booting ? bootStatus : running ? (owner.demo && !owner.exampleLabel ? 'Demo running' : 'Running') : owner ? 'Paused' :
         startedOnce ? 'Ready to boot' : 'Choose a BIOS ROM or run the demo';
-    if (element('status').textContent !== state) element('status').textContent = state;
+    const elapsed = owner?.exampleLabel && !booting ? ` · ${owner.exampleLabel} · ${owner.elapsedSeconds ?? 0} s guest time` : '';
+    const status = state + elapsed;
+    if (element('status').textContent !== status) element('status').textContent = status;
 }
 
 function applyFrame(frame) {
@@ -141,6 +143,7 @@ executionPanel.addEventListener('toggle', () => showExecution(owner, true));
 
 function update(active, state) {
     if (owner !== active) return;
+    if (active.exampleLabel && state.timeNs !== undefined) active.elapsedSeconds = Number(state.timeNs / 1000000000n);
     if (state.execution) {
         const previousSteps = active.execution?.wasmSteps ?? 0;
         active.execution = state.execution;
@@ -317,14 +320,14 @@ async function rollbackBoot(attempt, message = '') {
 
 // CrispEmu supplies its own optional examples while this player keeps
 // ownership of loading, cancellation, and the active machine session.
-let loadExampleRom = createI80386DemoRom;
-export function setExampleRomLoader(loader) {
-    loadExampleRom = loader;
+let loadExampleMedia = () => ({media: {bios: createI80386DemoRom()}});
+export function setExampleMediaLoader(loader) {
+    loadExampleMedia = loader;
 }
 
 async function boot(demo = false) {
     if (element('boot').disabled) return;
-    const loadRom = loadExampleRom;
+    const loadExample = loadExampleMedia;
     const previous = owner;
     const wasRunning = previous?.session.state().intent === 'running';
     const files = {};
@@ -336,7 +339,7 @@ async function boot(demo = false) {
     }
     const nativeBlocks = element('execution').value === 'wasm';
     const layout = element('ata-layout').value.trim();
-    const writeProtected = Boolean(files.floppy && element('boot-floppy-protect').checked);
+    const protectLocalFloppy = Boolean(files.floppy && element('boot-floppy-protect').checked);
     const vgaProfile = !demo && profile.value === 'freedos-vga';
     const bootOrder = vgaProfile ? element('boot-order').value : undefined;
     const active = {
@@ -352,7 +355,7 @@ async function boot(demo = false) {
     error();
     controls();
 
-    let initial;
+    let initial, example;
     try {
         if (previous) {
             releaseAll(previous);
@@ -362,10 +365,13 @@ async function boot(demo = false) {
             requireFloppyDiscardAllowed(previous);
             requireAtaDiscardAllowed(previous);
         }
-        const media = demo ? {bios: await loadRom(active.controller.signal)} : await readMedia(files, active.controller.signal);
+        if (demo) example = await loadExample(active.controller.signal);
+        const media = example ? example.media : await readMedia(files, active.controller.signal);
         if (!isCurrentBoot()) return;
         const ataGeometry = media.hdd
             ? resolveAtaLayout(layout, media.hdd.length, files.hdd.name) : undefined;
+        const floppyName = example?.floppyName ?? files.floppy?.name;
+        const writeProtected = example ? Boolean(media.floppy) : protectLocalFloppy;
         const pc = await createI80386Worker({
             profile: vgaProfile ? 'freedos-vga' : undefined,
             bootOrder, nativeBlocks,
@@ -375,7 +381,8 @@ async function boot(demo = false) {
             pc.close();
             return;
         }
-        active.floppy = files.floppy ? {name: files.floppy.name, writeProtected} : null;
+        active.floppy = floppyName ? {name: floppyName, writeProtected} : null;
+        active.exampleLabel = example?.label;
         active.hdd = Boolean(media.hdd);
         active.ataGeometry = ataGeometry;
         active.session = createI80386WorkerSession(pc, {
@@ -391,6 +398,7 @@ async function boot(demo = false) {
 
     pendingBoot = undefined;
     owner = active;
+    if (example?.speed) speed.value = example.speed;
     disposeGuest(previous);
     clearGuestDisplay();
     update(active, initial);

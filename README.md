@@ -8,7 +8,7 @@ Try **Instruction trace → Run** twice, then select step 2. RAM at $4000 goes b
 
 ## Downloads
 
-[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.36.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.36.0)
+[Portable ZIP](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.37.0/CrispEmu-portable.zip) · [Mac Apple silicon (previous 0.2.0)](https://github.com/CrispStrobe/CrispEmu/releases/download/preview-0.2.0/CrispEmu-darwin-arm64.tar.gz) · [Checksums and preview notes](https://github.com/CrispStrobe/CrispEmu/releases/tag/preview-0.37.0)
 
 The portable ZIP needs Node for the CLI or a local web server for the GUI. The Mac preview bundles Node. From its extracted directory, run `./crispemu gui` or `./crispemu countdown 8`. It is a terminal launcher with a browser interface and is unsigned. Use the source or portable build if macOS blocks it.
 
@@ -26,7 +26,10 @@ Open [127.0.0.1:8000](http://127.0.0.1:8000/) and stop the server with Ctrl+C. U
 
 The machine library opens the 386, Commodore 64, and Amstrad CPC sessions.
 The 386 includes keyboard and serial, CGA color, and 32-bit multiplication
-ROMs under **Run example**. CPC and C64 include six runnable BASIC examples.
+ROMs under **Run example**. Select **PDOS/86 floppy** to boot the public-domain
+guest with an AT keyboard adapter for cw-board's MIT BIOS. Its PCOMM prompt
+appears after about 90 seconds of guest time. The preset starts at 4×.
+CPC and C64 include six runnable BASIC examples.
 See the [firmware inventory](firmware/README.md) for sources and guest media.
 The display stays central, with boot and playback controls above it.
 **Setup** holds firmware and machine configuration, and **Media** holds
