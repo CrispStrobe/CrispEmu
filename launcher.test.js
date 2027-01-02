@@ -37,6 +37,31 @@ test('loopback GUI serves the players and WASM without exposing project files', 
   await assert.rejects(serve(-1))
 })
 
+test('NES library entry serves the player, emulator and original cartridge', async t => {
+  const server = await serve(0)
+  t.after(() => server.close())
+  const base = 'http://127.0.0.1:' + server.address().port + '/'
+  assert.match(await (await fetch(base)).text(), /href="\.\/crispnes\/web\/player\.html"/)
+  const page = await fetch(base + 'crispnes/web/player.html')
+  assert.equal(page.status, 200)
+  assert.match(await page.text(), /<canvas id="screen"/)
+  for (const file of ['player.mjs', 'session.mjs', 'player.css']) {
+    assert.equal((await fetch(base + 'crispnes/web/' + file)).status, 200)
+  }
+  const wasm = await fetch(base + 'crispnes/dist/web/crispnes.wasm')
+  await WebAssembly.compileStreaming(wasm)
+  const rom = await fetch(base + 'crispnes/tests/demo_rom/crispnes_demo.nes')
+  assert.equal(rom.headers.get('content-type'), 'application/octet-stream')
+  const {openCartridge} = await import('./crispnes/web/session.mjs')
+  const running = await openCartridge(new Uint8Array(await rom.arrayBuffer()))
+  try {
+    for (let frame = 0; frame < 10; frame++) running.step()
+    assert.ok(running.pixels().some((value, i) => i % 4 !== 3 && value > 0))
+  } finally {
+    running.close()
+  }
+})
+
 test('local GUI serves the lab adapters and their dependency graphs', async t => {
   const server = await serve(0)
   t.after(() => server.close())

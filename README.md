@@ -47,6 +47,14 @@ node crispemu.js pc --demo --guest-ms 8 --serial-in 4:88
 
 The first two commands print JSON. The PC command prints `386 demo ready` and echoes `X`. See [PC options](pc-emulator/README.md) for BIOS, disks, keyboard, video capture and experimental WASM execution. Supply your own guest media. The PC player is separate from the 8-bit debugger.
 
+## NES
+
+Choose **NES** in Machines to boot the original demo. Use **Open ROM** to
+load a local cartridge. The player runs the pinned MIT-licensed
+[CrispNES](https://github.com/CrispStrobe/CrispNES) WebAssembly package.
+Start it locally with `node crispemu.js gui`. The complete portable export
+includes the same player and cartridge.
+
 ## Processor lab
 
 Open **Processor lab**, choose a processor and press **Run**. Every supplied
