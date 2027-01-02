@@ -1,13 +1,11 @@
 # PDOS/86 for the 386 AT
 
-- `flop360.img` is the [Media Lab copy of the publisher's 360 KiB floppy](https://github.com/CrispStrobe/brickwright-media-lab/tree/4b260041fcaf2ecddf9416d62c9e61352452c188/projects/pdos86). The floppy's README and the [pinned PDOS source notice](https://github.com/pdos-project/pdos/blob/0fe81209e78d022b40301f86f97c7f4d3e406d0a/readme.txt) dedicate the work to the public domain.
-- `at-bios.rom` adapts the MIT-licensed cw-board XT BIOS with a small reset shim that enables keyboard IRQ1 on the AT's 8042 controller. It then jumps to the original BIOS reset entry. See the [upstream assembly](https://github.com/CrispStrobe/cw-board/blob/a7921f68fb21aeebd2a8cc8bee2b57b51d5ea77e/rom/bios.asm), [CrispWright provenance](https://github.com/CrispStrobe/brickwright/blob/e98e9232f3/overlay/scratch-gui/static/roms/i8086-bios.provenance.json), and [license](../LICENSE). The base ROM is CrispWright's `i8086-bios.bin` with SHA-256 `996e0a1d14a9a96747b42dc0b1035544f596586a4f6e7ac77ea888a507412f4c`.
-
-From this directory, build the adapter with the verified base ROM at `./i8086-bios.bin`:
-
-```sh
-nasm -f bin -DBASE_ROM='"i8086-bios.bin"' at-keyboard.asm -o at-bios.rom
-```
+Both pinned files come from [Media Lab](https://github.com/CrispStrobe/brickwright-media-lab/tree/3d2e75ba6600458cd7fe2c13343d07e496d8fa92/projects/pdos86).
+The floppy's README and the [pinned PDOS source notice](https://github.com/pdos-project/pdos/blob/0fe81209e78d022b40301f86f97c7f4d3e406d0a/readme.txt) dedicate the work to the public domain.
+The [MIT cw-board BIOS build](https://github.com/CrispStrobe/cw-board/tree/d6bbc06c8a1b9fd37ddd78d0fb4a7ab31cee600b)
+enables IRQ1 on the AT's 8042 controller before standard cw-board POST.
+Build it upstream with `node scripts/build-bios.mjs --at-keyboard`.
+The distribution inventory records both file hashes.
 
 CrispEmu mounts the bundled image read-only on the functional AT/CGA profile.
 PDOS reads the kernel and command interpreter while the screen stays on the BIOS

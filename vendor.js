@@ -10,7 +10,7 @@ const root = dirname(fileURLToPath(import.meta.url))
 // Additional engines are documented in engines/NOTICE.md.
 // Nothing inside an input directory decides which inventory is trusted.
 const pins = {
-  'firmware': '49784b197e83a195e7fe76fad2deb3ccc114ebfd8591682aeeee674126b9dad8',
+  'firmware': '89f809d2c6bb6b4dfca98560e715d3263878f22f8ddff35cd32b8be41d87e570',
   'engines': 'f3c5b136402f7ec4e0dcc0f446da9aad77b731f3987ccd3d1d8c579497fbb844',
   'cpu-cores': '955b3168603a98a7ea46470ab52fc1d50c9ab829c856afaa419dfc0ad8708f1c',
   'pc-emulator': '82c6dd09808b8d2047bfde4649de04ebdc6d0eca65e90e25981388ea5dc89133'
