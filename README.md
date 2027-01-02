@@ -68,6 +68,19 @@ On macOS, with the local GUI server running, run
 to check BASIC typing, video and state restore in non-activating WebKit.
 The same probe accepts the NES player URL, with or without `?engine=jsnes`.
 
+## Handheld firmware
+
+Open **Handheld firmware** on the NES or Commodore 64 machine card. The
+micro:bit downloads target BBC micro:bit v2 with the ELECFREAKS EF08282
+Arcade shield. Copy the file to the USB drive named MICROBIT to install
+the original demo. PyBadge downloads use the UF2 bootloader drive.
+
+Complete exports include the exact firmware images and each supplier's
+micro:bit media packer. To package a local cartridge or program, run
+`python3 crispnes/firmware/microbit_v2/pack_hex.py game.nes game.hex`
+or `python3 crispc64/firmware/microbit_v2/pack_hex.py game.prg game.hex`.
+CrispC64 also accepts supported CRT cartridges.
+
 ## Processor lab
 
 Open **Processor lab**, choose a processor and press **Run**. Every supplied

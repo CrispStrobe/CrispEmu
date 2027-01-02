@@ -10,7 +10,8 @@ const routes = new Map([
   ['rom', './cpu-cores/cpu-run.js'], ['pc', './pc-emulator/scripts/pc-run.mjs']
 ])
 const types = new Map(Object.entries({
-  '.bin': 'application/octet-stream', '.rom': 'application/octet-stream', '.nes': 'application/octet-stream', '.prg': 'application/octet-stream', '.img': 'application/octet-stream',
+  '.bin': 'application/octet-stream', '.uf2': 'application/octet-stream',
+  '.hex': 'text/plain; charset=utf-8', '.rom': 'application/octet-stream', '.nes': 'application/octet-stream', '.prg': 'application/octet-stream', '.img': 'application/octet-stream',
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript',
   '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm',
   '.md': 'text/plain; charset=utf-8', '.asm': 'text/plain; charset=utf-8', '': 'text/plain; charset=utf-8'

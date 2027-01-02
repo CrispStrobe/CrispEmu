@@ -66,6 +66,10 @@ test('complete export carries every inventoried file and boots the 386 CLI', asy
   }
   assert.match(await readFile(join(target, 'index.html'), 'utf8'), /href="\.\/pc.html"/)
   assert.match(sums, /crispnes\/web\/player.html/)
+  assert.match(sums, /crispnes\/dist\/microbit_v2\/CrispNES_MicrobitV2_EF08282.hex/)
+  assert.match(sums, /crispc64\/dist\/microbit_v2\/CrispC64_MicrobitV2_EF08282.hex/)
+  assert.match(sums, /crispnes\/dist\/pybadge\/CrispNES_PyBadge.uf2/)
+  assert.match(sums, /crispc64\/dist\/pybadge\/CrispC64_PyBadge.uf2/)
   assert.match(sums, /crispnes\/tests\/demo_rom\/crispnes_demo.nes/)
   assert.match(sums, /firmware\/c64\/compact-c64.prg/)
   assert.match(sums, /firmware\/cpc\/compact-cpc-slot2.rom/)

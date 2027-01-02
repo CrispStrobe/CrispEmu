@@ -9,7 +9,7 @@
   "bin": {"crispemu": "./crispemu.js"},
   "scripts": {
     "start": "node crispemu.js gui",
-    "test": "node smoke.js && node --test --test-concurrency=1 vendor.test.js trace.test.js launcher.test.js lab.test.js avr.test.js arm.test.js emu8052.test.js m68k.test.js esp8266.test.js esp32.test.js pdp11.test.js retro.test.js d64.test.js computers.test.js debugger.test.js crispnes/web/session.test.mjs crispc64/web/session.test.mjs",
+    "test": "node smoke.js && node --test --test-concurrency=1 vendor.test.js trace.test.js launcher.test.js handheld-firmware.test.js lab.test.js avr.test.js arm.test.js emu8052.test.js m68k.test.js esp8266.test.js esp32.test.js pdp11.test.js retro.test.js d64.test.js computers.test.js debugger.test.js crispnes/web/session.test.mjs crispc64/web/session.test.mjs",
     "vendor": "node vendor.js"
   }
 }

@@ -7,3 +7,5 @@ engines/m68k/Emscripten-LICENSE.txt -whitespace
 engines/pdp11/Emscripten-LICENSE.txt -whitespace
 engines/pdp11/SOURCE-NOTICES.txt -whitespace
 engines/pdp11/pdp11.mjs -whitespace
+crispnes/dist/microbit_v2/*.hex whitespace=cr-at-eol
+crispc64/dist/microbit_v2/*.hex whitespace=cr-at-eol
